@@ -66,7 +66,7 @@ const MECHANISMS: Record<AnonymityMechanism, MechanismCopy> = {
     description:
       'Voters proved they were on the census with a zero-knowledge proof, which reveals nothing beyond membership. Nothing on chain ties a ballot to the voter that cast it.',
     sentence: {
-      text: 'Voters proved eligibility anonymously with a zero-knowledge proof, so ballots are not linked to an identity.',
+      text: 'Voters prove eligibility anonymously with a zero-knowledge proof, so ballots are not linked to an identity.',
       fields: 'voteMode.anonymous = true',
     },
   },
@@ -75,7 +75,7 @@ const MECHANISMS: Record<AnonymityMechanism, MechanismCopy> = {
     description:
       'The census authority authorized each ballot with a blind signature: it signed a blinded request, so it never saw the ballot or the address that cast it and holds no link between a voter and their vote.',
     sentence: {
-      text: 'The census authority authorized each ballot with a blind signature — it never saw the ballot or the address that cast it, so it holds no record linking a voter to their vote.',
+      text: 'The census authority authorizes each ballot with a blind signature — it never sees the ballot or the address that casts it, so it holds no record linking a voter to their vote.',
       fields: `census.censusOrigin = ${BLIND_CSP_ORIGIN}`,
     },
   },
@@ -83,7 +83,7 @@ const MECHANISMS: Record<AnonymityMechanism, MechanismCopy> = {
 
 /** Printed only once both mechanisms have been ruled out. */
 const SIGNED_SENTENCE: AnonymitySentence = {
-  text: 'Voters signed their ballots, so each vote is linked to the voter identifier that cast it.',
+  text: 'Voters sign their ballots, so each vote is linked to the voter identifier that casts it.',
   fields: 'voteMode.anonymous = false',
 }
 
