@@ -16,7 +16,6 @@ import type {
   GenericTransactionWithInfo,
   TransactionMetadata,
   TransactionsList,
-  ValidatorList,
   Vote,
   VotesList,
 } from '~types/api'
@@ -495,15 +494,6 @@ export const useTransactionRef = (hash: string) => {
     queryFn: () => fetchJson<TransactionMetadata>(q(apiUrl, `/chain/transactions/reference/${hash}`)),
     enabled: !!hash,
     refetchInterval: refreshMs,
-  })
-}
-
-export const useValidators = (pollMs?: number) => {
-  const { apiUrl, refreshMs } = useApi()
-  return useQuery({
-    queryKey: ['validators', apiUrl],
-    queryFn: () => fetchJson<ValidatorList>(q(apiUrl, '/chain/validators')),
-    refetchInterval: pollMs ?? refreshMs,
   })
 }
 

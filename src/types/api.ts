@@ -245,18 +245,3 @@ export interface BlockList {
   pagination: Pagination
 }
 
-export interface Validator {
-  power: number
-  pubKey: string
-  address: string
-  name: string
-  validatorAddress: string
-  joinHeight: number
-  votes: number
-  proposals: number
-  score: number
-}
-
-export interface ValidatorList {
-  validators: Validator[]
-}
