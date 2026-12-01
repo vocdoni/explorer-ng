@@ -81,6 +81,8 @@ const ElectionDetailPage = () => {
   // `voteMode.encryptedVotes` is authoritative; a published keys document is a
   // useful fallback for elections that predate the flag.
   const encrypted = election.data?.voteMode?.encryptedVotes === true || !!keys.data
+  // Sealed = encrypted and the chain has not yet published the decryption keys.
+  const sealed = encrypted && election.data?.finalResults !== true
   const orgLabel = organization.meta.name || shortHex(election.data?.organizationId, 10, 6)
 
   return (
@@ -141,23 +143,21 @@ const ElectionDetailPage = () => {
 
         <Tabs.Content value='questions' p={0}>
           <Stack gap={6}>
-            {results && <ResultsSummary results={results} election={election.data} encrypted={encrypted} />}
+            {results && !sealed && <ResultsSummary results={results} election={election.data} encrypted={encrypted} />}
 
-            {results && results.matrix.length === 0 ? (
+            {sealed ? (
+              <EmptyState
+                title='Results are sealed'
+                hint='Ballots are encrypted. The tally becomes available once voting closes and the decryption keys are published.'
+              />
+            ) : results && results.matrix.length === 0 ? (
               // Only when the chain published no tally at all. An all-zero matrix is a
               // real result — nobody voted — and saying "no results yet" about a closed
               // election would be false.
-              encrypted && election.data?.finalResults !== true ? (
-                <EmptyState
-                  title='Results are sealed'
-                  hint='Ballots are encrypted. The tally becomes available once voting closes and the decryption keys are published.'
-                />
-              ) : (
-                <EmptyState
-                  title='No results yet'
-                  hint='Results appear once voting closes and the tally is published.'
-                />
-              )
+              <EmptyState
+                title='No results yet'
+                hint='Results appear once voting closes and the tally is published.'
+              />
             ) : results?.raw ? (
               <RawResultsMatrix matrix={results.matrix} />
             ) : (
