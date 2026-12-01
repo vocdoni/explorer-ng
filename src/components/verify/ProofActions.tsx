@@ -64,7 +64,6 @@ export const ProofActions = ({ verification }: { verification: Verification }) =
             blockHeight: (vote.data?.blockHeight ?? 0).toLocaleString('en-US'),
             blockTime: formatProofDate(block.data?.header.time ?? vote.data?.date),
             chainId: chain.data?.chainId ?? election.data?.chainId ?? 'unknown',
-            validatorCount: chain.data?.validatorCount ?? 0,
             verificationUrl: shareUrl,
             apiUrl,
             verifyEndpoint,
