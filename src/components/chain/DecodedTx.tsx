@@ -220,7 +220,9 @@ export const DecodedTx = ({ type, subtype, tx }: Props) => {
         <DetailRow label='To'>
           <AccountLink address={send.to} copyLabel='Recipient address' />
         </DetailRow>
-        <DetailRow label='Amount'>{toNumber(send.value).toLocaleString()} tokens</DetailRow>
+        <DetailRow label='Amount'>
+          {toNumber(send.value).toLocaleString()} {toNumber(send.value) === 1 ? 'token' : 'tokens'}
+        </DetailRow>
       </DetailGrid>
     )
   }
