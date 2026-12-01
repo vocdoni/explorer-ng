@@ -130,10 +130,42 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
     })
   }
 
-  // Only true of quadratic pricing: with a linear cost, spreading and concentrating
-  // cost exactly the same, so the sentence would be misleading on a plain budget ballot.
+  // minValue and minTotalCost come from vocdoni-sequencer#17 and are absent on LTS
+  // gateways; show them only when set above 0.
+  const isBudget = kind === 'budget' || kind === 'quadratic'
+  const minValue = num(tally, 'minValue')
+  if (minValue !== undefined && minValue > 0) {
+    sentences.push({
+      text: isBudget
+        ? `Each option must receive at least ${minValue} credit${minValue === 1 ? '' : 's'}.`
+        : `Each ballot value must be at least ${minValue}.`,
+      fields: `tallyMode.minValue = ${minValue}`,
+    })
+  }
+
   const costExponent = num(tally, 'costExponent')
   const maxTotalCost = num(tally, 'maxTotalCost')
+  const minTotalCost = num(tally, 'minTotalCost')
+  if (minTotalCost !== undefined && minTotalCost > 0) {
+    // Cost is Σ value^costExponent: exponent 0 counts every field, and approval's 0/1
+    // values with exponent 1 count the approved options.
+    const plural = minTotalCost === 1 ? '' : 's'
+    const text =
+      kind === 'approval' && costExponent === 1
+        ? `Voters must approve at least ${minTotalCost} option${plural}.`
+        : costExponent === 0
+          ? `Voters must give at least ${minTotalCost} answer${plural}.`
+          : isBudget
+            ? `Voters must spend at least ${minTotalCost} credit${plural}.`
+            : `The total ballot cost must be at least ${minTotalCost}.`
+    sentences.push({
+      text,
+      fields: `tallyMode.minTotalCost = ${minTotalCost}`,
+    })
+  }
+
+  // Only true of quadratic pricing: with a linear cost, spreading and concentrating
+  // cost exactly the same, so the sentence would be misleading on a plain budget ballot.
   if (kind === 'quadratic' && costExponent !== undefined && costExponent > 1) {
     sentences.push({
       text: `Support is priced with a cost exponent of ${costExponent} — buying n units of support for one option costs n^${costExponent} credits — so spreading support across options costs less than concentrating it.`,
