@@ -221,8 +221,7 @@ const DashboardPage = () => {
                   <Table.Row>
                     <Table.ColumnHeader>Vote</Table.ColumnHeader>
                     <Table.ColumnHeader>Election</Table.ColumnHeader>
-                    <Table.ColumnHeader textAlign='end'>Height</Table.ColumnHeader>
-                    <Table.ColumnHeader textAlign='end'>When</Table.ColumnHeader>
+                    <Table.ColumnHeader textAlign='end' whiteSpace='nowrap'>When</Table.ColumnHeader>
                   </Table.Row>
                 </Table.Header>
                 <Table.Body>
@@ -240,7 +239,6 @@ const DashboardPage = () => {
                           right={4}
                         />
                       </Table.Cell>
-                      <Table.Cell textAlign='end'>{(v.blockHeight ?? 0).toLocaleString()}</Table.Cell>
                       <Table.Cell textAlign='end'>
                         <RelativeTime value={v.blockTime ?? v.date} mode='relative' fontSize='sm' />
                       </Table.Cell>
