@@ -64,14 +64,14 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
         sentences.push({
           text:
             view.questions.length > 1
-              ? `Voters chose a single option per question, across ${view.questions.length} questions.`
-              : `Voters chose a single option${choiceCount ? ` from ${choiceCount}` : ''}.`,
+              ? `Voters choose a single option per question, across ${view.questions.length} questions.`
+              : `Voters choose a single option${choiceCount ? ` from ${choiceCount}` : ''}.`,
           fields: kindFields,
         })
         break
       case 'approval':
         sentences.push({
-          text: `Voters approved or rejected each${choiceCount ? ofOptions : ' option'} independently.`,
+          text: `Voters approve or reject each${choiceCount ? ofOptions : ' option'} independently.`,
           fields: kindFields,
         })
         break
@@ -80,8 +80,8 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
         sentences.push({
           text:
             minPicks !== undefined && maxPicks !== undefined && minPicks !== maxPicks
-              ? `Voters chose between ${minPicks} and ${maxPicks}${ofOptions}.`
-              : `Voters chose up to ${maxPicks ?? maxCount}${ofOptions}.`,
+              ? `Voters choose between ${minPicks} and ${maxPicks}${ofOptions}.`
+              : `Voters choose up to ${maxPicks ?? maxCount}${ofOptions}.`,
           fields: kindFields,
         })
         break
@@ -90,15 +90,15 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
       case 'quadratic':
         sentences.push({
           text: view.budgetFromWeight
-            ? `Voters distributed a credit budget equal to their census weight across ${theOptions}.`
-            : `Voters distributed ${view.budget ? `${view.budget.toLocaleString()} credits` : 'a credit budget'} across ${theOptions}.`,
+            ? `Voters distribute a credit budget equal to their census weight across ${theOptions}.`
+            : `Voters distribute ${view.budget ? `${view.budget.toLocaleString()} credits` : 'a credit budget'} across ${theOptions}.`,
           fields: kindFields,
         })
         break
     }
   } else if (maxCount !== undefined) {
     sentences.push({
-      text: `Each ballot carried ${maxCount} value${maxCount === 1 ? '' : 's'}${
+      text: `Each ballot carries ${maxCount} value${maxCount === 1 ? '' : 's'}${
         maxValue ? `, each between 0 and ${maxValue}` : ''
       }.`,
       fields: `tallyMode.maxCount = ${maxCount}${maxValue !== undefined ? `, maxValue = ${maxValue}` : ''}`,
@@ -107,14 +107,14 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
 
   if (kind === 'multichoice' && bool(vote, 'uniqueValues')) {
     sentences.push({
-      text: 'Voters could not name the same option twice.',
+      text: 'Voters cannot name the same option twice.',
       fields: 'voteMode.uniqueValues = true',
     })
   }
 
   if ((kind === 'budget' || kind === 'quadratic') && bool(properties(election), 'forceFullBudget')) {
     sentences.push({
-      text: 'Voters had to spend their whole budget — a partly-spent ballot was not accepted.',
+      text: 'Voters must spend their whole budget — a partly-spent ballot is not accepted.',
       fields: 'metadata.type.properties.forceFullBudget = true',
     })
   }
@@ -124,8 +124,8 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
     sentences.push({
       text:
         overwrites === 0
-          ? 'Vote changes were not allowed — the first ballot cast was final.'
-          : `Voters could change their vote up to ${overwrites} time${overwrites === 1 ? '' : 's'}; only the final ballot counted.`,
+          ? 'Vote changes are not allowed — the first ballot cast is final.'
+          : `Voters can change their vote up to ${overwrites} time${overwrites === 1 ? '' : 's'}; only the final ballot counts.`,
       fields: `tallyMode.maxVoteOverwrites = ${overwrites}`,
     })
   }
@@ -136,7 +136,7 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   const maxTotalCost = num(tally, 'maxTotalCost')
   if (kind === 'quadratic' && costExponent !== undefined && costExponent > 1) {
     sentences.push({
-      text: `Support was priced with a cost exponent of ${costExponent} — buying n units of support for one option cost n^${costExponent} credits — so spreading support across options cost less than concentrating it.`,
+      text: `Support is priced with a cost exponent of ${costExponent} — buying n units of support for one option costs n^${costExponent} credits — so spreading support across options costs less than concentrating it.`,
       fields: `tallyMode.costExponent = ${costExponent}, maxTotalCost = ${maxTotalCost ?? 0}`,
     })
   }
@@ -145,8 +145,8 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   if (encrypted !== undefined) {
     sentences.push({
       text: encrypted
-        ? 'Ballots were encrypted and stayed unreadable until the keys were revealed for the count.'
-        : 'Ballots were recorded in the clear — anyone can read an individual ballot from the chain.',
+        ? 'Ballots are encrypted and stay unreadable until the keys are revealed for the count.'
+        : 'Ballots are recorded in the clear — anyone can read an individual ballot from the chain.',
       fields: `voteMode.encryptedVotes = ${encrypted}`,
     })
   }
@@ -160,7 +160,7 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   const weighted = bool(vote, 'costFromWeight')
   if (weighted) {
     sentences.push({
-      text: 'Voting power came from each voter’s census weight, so ballots did not all count equally.',
+      text: 'Voting power comes from each voter’s census weight, so ballots do not all count equally.',
       fields: 'voteMode.costFromWeight = true',
     })
   }
@@ -169,8 +169,8 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   if (interruptible !== undefined) {
     sentences.push({
       text: interruptible
-        ? 'The organizer could pause or end the election before its scheduled close.'
-        : 'The organizer could not interrupt the election once it started; it ran to its scheduled close.',
+        ? 'The organizer can pause or end the election before its scheduled close.'
+        : 'The organizer cannot interrupt the election once it starts; it runs to its scheduled close.',
       fields: `electionMode.interruptible = ${interruptible}`,
     })
   }
@@ -178,7 +178,7 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   const autoStart = bool(mode, 'autoStart')
   if (autoStart === false) {
     sentences.push({
-      text: 'Voting did not open automatically — the organizer had to start it.',
+      text: 'Voting does not open automatically — the organizer has to start it.',
       fields: 'electionMode.autoStart = false',
     })
   }
@@ -186,7 +186,7 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   const dynamicCensus = bool(mode, 'dynamicCensus')
   if (dynamicCensus) {
     sentences.push({
-      text: 'The census could be modified while voting was open.',
+      text: 'The census can be modified while voting is open.',
       fields: 'electionMode.dynamicCensus = true',
     })
   }
@@ -194,7 +194,7 @@ const describeBallot = (election?: Election, results?: ElectionResultsView): Sen
   return sentences
 }
 
-/** Plain-English reading of how this ballot was configured. */
+/** Plain-English reading of how this ballot is configured; present tense fits any election state. */
 export const BallotConfigCard = ({
   election,
   results,
@@ -206,7 +206,7 @@ export const BallotConfigCard = ({
   if (sentences.length === 0) return null
 
   return (
-    <PageSection title='How this ballot worked' subtitle='Derived from the election’s on-chain configuration'>
+    <PageSection title='How this ballot works' subtitle='Derived from the election’s on-chain configuration'>
       <List.Root gap={2} variant='plain'>
         {sentences.map((sentence) => (
           <List.Item key={sentence.fields}>
