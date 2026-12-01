@@ -126,6 +126,21 @@ export interface ElectionMetadata {
   [key: string]: unknown
 }
 
+/** On-chain ballot constraints. Gateways without vocdoni-sequencer#17 (LTS) omit
+ *  minValue/minTotalCost; absent or 0 means no minimum. Extends Record so the
+ *  num/bool helpers still accept it. */
+export interface TallyMode extends Record<string, unknown> {
+  maxCount?: number
+  maxValue?: number
+  maxVoteOverwrites?: number
+  maxTotalCost?: number
+  costExponent?: number
+  /** Every ballot value must be >= minValue. */
+  minValue?: number
+  /** Σ value^costExponent must be >= minTotalCost (with costExponent 0, an answer count). */
+  minTotalCost?: number
+}
+
 export interface Election {
   electionId: string
   organizationId: string
@@ -144,7 +159,7 @@ export interface Election {
   creationTime: string
   voteMode?: Record<string, unknown>
   electionMode?: Record<string, unknown>
-  tallyMode?: Record<string, unknown>
+  tallyMode?: TallyMode
   /** Inline election metadata (title, description, questions) — the only source
    *  of human-readable names anywhere in the API. */
   metadata?: ElectionMetadata
