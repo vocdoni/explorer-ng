@@ -90,8 +90,9 @@ const MonitoringPage = () => {
       >
         <Text fontSize='sm' color='texts.subtle' mb={4}>
           For example, creating an election costs a base of{' '}
-          {(txCosts.data?.costs?.NewProcess ?? 0).toLocaleString()} tokens, before the size/duration/encryption factors
-          are applied.
+          {(txCosts.data?.costs?.NewProcess ?? 0).toLocaleString()}{' '}
+          {(txCosts.data?.costs?.NewProcess ?? 0) === 1 ? 'token' : 'tokens'}, before the size/duration/encryption
+          factors are applied.
         </Text>
         <Table.ScrollArea>
           <Table.Root size='sm' variant='outline'>

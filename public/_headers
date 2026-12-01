@@ -50,7 +50,7 @@
   # - frame-ancestors 'none' + X-Frame-Options DENY: nothing embeds this app,
   #   and a framed explorer invites clickjacking over the "your vote is
   #   recorded" UI.
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src https: http://localhost:* http://127.0.0.1:* data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src https: http://localhost:* http://127.0.0.1:* data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 
 # Vite content-hashes everything under /assets/ (JS chunks, fonts, extracted
 # CSS), so a URL's content can never change — cache forever.
