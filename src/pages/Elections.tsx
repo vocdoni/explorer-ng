@@ -204,11 +204,10 @@ const ElectionsPage = () => {
                 <Table.ColumnHeader>Start</Table.ColumnHeader>
                 <Table.ColumnHeader>End</Table.ColumnHeader>
                 <Table.ColumnHeader textAlign='end'>Votes</Table.ColumnHeader>
-                <Table.ColumnHeader>Election ID</Table.ColumnHeader>
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {(q.isLoading || sorting.isLoading) && <TableRowsSkeleton columns={6} />}
+              {(q.isLoading || sorting.isLoading) && <TableRowsSkeleton columns={5} />}
               {elections.map((e) => (
                 <ElectionListRow key={e.electionId} election={e} title={titles[e.electionId]} />
               ))}

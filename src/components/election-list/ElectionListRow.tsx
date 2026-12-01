@@ -1,6 +1,5 @@
 import { Link, Table, Text } from '@chakra-ui/react'
 import { Link as RouterLink } from 'react-router'
-import { HashDisplay } from '~components/shared/HashDisplay'
 import { RelativeTime } from '~components/shared/RelativeTime'
 import { StatusTag } from '~components/shared/StatusTag'
 import type { ElectionSummary } from '~types/api'
@@ -38,11 +37,6 @@ export const ElectionListRow = ({ election, title }: Props) => (
     </Table.Cell>
     <Table.Cell textAlign='end'>
       {election.voteCount.toLocaleString()} {election.voteCount === 1 ? 'vote' : 'votes'}
-    </Table.Cell>
-    <Table.Cell>
-      {/* A touch shorter than the app default: the un-truncated status chips
-          need the ~40px this abbreviation gives back, or the table scrolls. */}
-      <HashDisplay value={election.electionId} copyLabel='Election ID' left={6} right={4} />
     </Table.Cell>
   </Table.Row>
 )

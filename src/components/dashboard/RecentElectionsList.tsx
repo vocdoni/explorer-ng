@@ -3,7 +3,6 @@ import { Link as RouterLink } from 'react-router'
 import { EmptyState } from '~components/shared/EmptyState'
 import { HashDisplay } from '~components/shared/HashDisplay'
 import { TableRowsSkeleton } from '~components/shared/LoadingSkeleton'
-import { RelativeTime } from '~components/shared/RelativeTime'
 import { StatusTag } from '~components/shared/StatusTag'
 import type { ElectionSummary } from '~types/api'
 
@@ -30,13 +29,12 @@ export const RecentElectionsList = ({ elections, titles, isLoading }: Props) => 
         <Table.Header>
           <Table.Row>
             <Table.ColumnHeader>Election</Table.ColumnHeader>
-            <Table.ColumnHeader>Status</Table.ColumnHeader>
+            <Table.ColumnHeader whiteSpace='nowrap'>Status</Table.ColumnHeader>
             <Table.ColumnHeader textAlign='end'>Votes</Table.ColumnHeader>
-            <Table.ColumnHeader textAlign='end'>Started</Table.ColumnHeader>
           </Table.Row>
         </Table.Header>
         <Table.Body>
-          {isLoading && elections.length === 0 && <TableRowsSkeleton rows={5} columns={4} />}
+          {isLoading && elections.length === 0 && <TableRowsSkeleton rows={5} columns={3} />}
           {elections.map((e) => {
             const title = titles[e.electionId]
             return (
@@ -61,13 +59,10 @@ export const RecentElectionsList = ({ elections, titles, isLoading }: Props) => 
                     />
                   )}
                 </Table.Cell>
-                <Table.Cell>
+                <Table.Cell whiteSpace='nowrap'>
                   <StatusTag status={e.status} size='sm' />
                 </Table.Cell>
                 <Table.Cell textAlign='end'>{(e.voteCount ?? 0).toLocaleString()}</Table.Cell>
-                <Table.Cell textAlign='end'>
-                  <RelativeTime value={e.startDate} mode='relative' fontSize='sm' />
-                </Table.Cell>
               </Table.Row>
             )
           })}
