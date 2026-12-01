@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { createBrowserRouter } from 'react-router'
+import { Navigate, createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { AppLayout } from '~components/layout/AppLayout'
 import { applyLegacyUrl, resolveLegacyUrl } from '~utils/legacyUrl'
@@ -19,9 +19,7 @@ const TransactionDetail = lazy(() => import('~pages/TransactionDetail'))
 const TransactionByIndex = lazy(() => import('~pages/TransactionByIndex'))
 const Monitoring = lazy(() => import('~pages/Monitoring'))
 const Search = lazy(() => import('~pages/Search'))
-const Validators = lazy(() => import('~pages/Validators'))
 const TokenTransfers = lazy(() => import('~pages/TokenTransfers'))
-const ValidatorDetail = lazy(() => import('~pages/ValidatorDetail'))
 const NotFound = lazy(() => import('~pages/NotFound'))
 
 const withSuspense = (node: React.ReactNode) => <Suspense fallback={<div>Loading...</div>}>{node}</Suspense>
@@ -83,8 +81,9 @@ const router = createBrowserRouter([
       // rewritten before the app mounts.
       { path: 'transactions/:height/:index', element: withSuspense(<TransactionByIndex />) },
 
-      { path: 'validators', element: withSuspense(<Validators />) },
-      { path: 'validator/:address', element: withSuspense(<ValidatorDetail />) },
+      // Validators are no longer shown; old links redirect to Monitoring.
+      { path: 'validators', element: <Navigate to='/monitoring' replace /> },
+      { path: 'validator/:address', element: <Navigate to='/monitoring' replace /> },
 
       // No equivalent in the old explorer, so these keep explorer-ng's names.
       { path: 'tokens', element: withSuspense(<TokenTransfers />) },

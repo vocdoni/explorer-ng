@@ -29,7 +29,6 @@ const moreLinks: NavEntry[] = [
   { to: '/blocks', label: 'Blocks', detail: '/block' },
   { to: '/transactions', label: 'Transactions' },
   { to: '/tokens', label: 'Tokens' },
-  { to: '/validators', label: 'Validators', detail: '/validator' },
   { to: '/monitoring', label: 'Monitoring' },
 ]
 
