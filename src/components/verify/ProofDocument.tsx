@@ -15,7 +15,6 @@ export interface ProofData {
   blockHeight: string
   blockTime: string
   chainId: string
-  validatorCount: number
   verificationUrl: string
   apiUrl: string
   verifyEndpoint: string
@@ -188,8 +187,9 @@ export const buildProofDocument = (data: ProofData) => (
       <Text style={styles.paragraph}>
         Anyone — including you, years from now — can confirm this independently, without trusting this document or the
         site that produced it: scan the QR code, or send the request below to any Vocdoni node. A response of HTTP 200
-        means the vote is recorded. Because the record lives on a chain replicated across {data.validatorCount}{' '}
-        independent validators, no single party — not the election organizer, not Vocdoni — can remove or alter it.
+        means the vote is recorded. Each block is linked to the previous one by its hash, so the record is part of an
+        unbroken sequence: any change to it after the fact would break every block that followed, making tampering
+        visible to anyone who checks the chain.
       </Text>
 
       <View style={styles.sectionRule} />
