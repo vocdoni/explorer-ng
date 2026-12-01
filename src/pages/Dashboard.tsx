@@ -1,8 +1,7 @@
 import { Alert, Flex, Grid, GridItem, Link, SimpleGrid, Table, Text } from '@chakra-ui/react'
 import { formatDistanceToNow } from 'date-fns'
-import { LuArrowLeftRight, LuBlocks, LuBox, LuFileText, LuGauge, LuUsers, LuVote } from 'react-icons/lu'
+import { LuArrowLeftRight, LuBlocks, LuBox, LuFileText, LuUsers, LuVote } from 'react-icons/lu'
 import { Link as RouterLink } from 'react-router'
-import { BlockTimeChart } from '~components/dashboard/BlockTimeChart'
 import { BreakdownDonut } from '~components/dashboard/BreakdownDonut'
 import { LatestBlocksFeed } from '~components/dashboard/LatestBlocksFeed'
 import { LatestTransfersList } from '~components/dashboard/LatestTransfersList'
@@ -86,11 +85,6 @@ const DashboardPage = () => {
   const electionRows = elections.data?.elections ?? []
   const { titles } = useResolvedElectionTitles(electionRows)
 
-  // chain/info returns rolling block-time averages in ms (1m, 10m, 1h, 6h, 24h);
-  // the first non-zero entry is the most recent meaningful sample.
-  const avgBlockMs = (chain.data?.blockTime ?? []).find((ms) => ms > 0) ?? 0
-  const avgBlockSecs = avgBlockMs / 1000
-
   const lastBlockDate = parseApiDate(chain.data?.blockTimestamp)
   const lastBlockAgo = lastBlockDate ? formatDistanceToNow(lastBlockDate, { addSuffix: true }) : undefined
   // A block older than 60 s (6 missed ~10 s blocks) signals a potential stall.
@@ -112,8 +106,8 @@ const DashboardPage = () => {
             : !chain.data
               ? 'Loading chain info…'
               : producing
-              ? 'The chain is producing blocks normally.'
-              : 'The chain may be stalled — no recent block.'
+                ? 'The chain is producing blocks normally.'
+                : 'The chain may be stalled — no recent block.'
         }
       />
 
@@ -144,12 +138,6 @@ const DashboardPage = () => {
 
       <SimpleGrid columns={{ base: 2, md: 3 }} gap={4}>
         <StatTile
-          label='Average block time'
-          value={avgBlockSecs > 0 ? `${avgBlockSecs.toFixed(1)}s` : '—'}
-          help='Over the last minute'
-          icon={<LuGauge />}
-        />
-        <StatTile
           label='Block height'
           value={(chain.data?.height ?? 0).toLocaleString()}
           help={lastBlockAgo ? `Last block ${lastBlockAgo}` : 'Blocks sealed since genesis'}
@@ -161,9 +149,6 @@ const DashboardPage = () => {
           help='Every action ever recorded'
           icon={<LuArrowLeftRight />}
         />
-      </SimpleGrid>
-
-      <SimpleGrid columns={{ base: 2, md: 4 }} gap={4}>
         <StatTile
           label='Accounts'
           value={(accountCount.data ?? 0).toLocaleString()}
@@ -190,8 +175,6 @@ const DashboardPage = () => {
         />
       </SimpleGrid>
 
-      <BlockTimeChart activity={activity} right={<SeeAll to='/blocks'>Browse blocks</SeeAll>} />
-
       <SimpleGrid columns={{ base: 1, lg: 2 }} gap={6}>
         <GridItem minW={0}>
           <BreakdownDonut
@@ -213,7 +196,7 @@ const DashboardPage = () => {
         </GridItem>
       </SimpleGrid>
 
-      <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={6}>
+      <SimpleGrid columns={{ base: 1, lg: 2, '2xl': 3 }} gap={6}>
         <GridItem minW={0}>
           <PageSection
             title='Recent elections'
