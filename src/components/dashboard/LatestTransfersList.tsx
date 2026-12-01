@@ -40,7 +40,9 @@ export const LatestTransfersList = ({ transfers, isLoading }: Props) => {
               <Table.Cell>
                 <HashDisplay value={t.to} copyLabel='Account address' to={`/account/${t.to}`} left={6} right={4} />
               </Table.Cell>
-              <Table.Cell textAlign='end'>{t.amount.toLocaleString()} tokens</Table.Cell>
+              <Table.Cell textAlign='end'>
+                {t.amount.toLocaleString()} {t.amount === 1 ? 'token' : 'tokens'}
+              </Table.Cell>
               <Table.Cell>
                 <Link asChild variant='plain'>
                   <RouterLink to={`/transactions/${t.txHash}`}>
