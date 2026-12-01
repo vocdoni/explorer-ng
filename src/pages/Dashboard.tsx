@@ -86,7 +86,6 @@ const DashboardPage = () => {
   const electionRows = elections.data?.elections ?? []
   const { titles } = useResolvedElectionTitles(electionRows)
 
-  const syncing = chain.data?.syncing ?? false
   // chain/info returns rolling block-time averages in ms (1m, 10m, 1h, 6h, 24h);
   // the first non-zero entry is the most recent meaningful sample.
   const avgBlockMs = (chain.data?.blockTime ?? []).find((ms) => ms > 0) ?? 0
@@ -94,6 +93,9 @@ const DashboardPage = () => {
 
   const lastBlockDate = parseApiDate(chain.data?.blockTimestamp)
   const lastBlockAgo = lastBlockDate ? formatDistanceToNow(lastBlockDate, { addSuffix: true }) : undefined
+  // A block older than 60 s (6 missed ~10 s blocks) signals a potential stall.
+  const blockAgeMs = lastBlockDate ? Date.now() - lastBlockDate.getTime() : undefined
+  const producing = !chain.error && blockAgeMs !== undefined && blockAgeMs < 60_000
 
   const voteRows = (votes.data?.votes ?? []).slice(0, ROWS)
   const txRows = (txs.data?.transactions ?? []).slice(0, ROWS)
@@ -105,7 +107,13 @@ const DashboardPage = () => {
       <PageHeader
         title='Vocdoni chain'
         subtitle={
-          syncing ? 'This node is still catching up with the chain.' : 'The network is healthy and fully synced.'
+          chain.error
+            ? 'Chain status is unavailable right now.'
+            : !chain.data
+              ? 'Loading chain info…'
+              : producing
+              ? 'The chain is producing blocks normally.'
+              : 'The chain may be stalled — no recent block.'
         }
       />
 
@@ -113,7 +121,13 @@ const DashboardPage = () => {
         <Text fontSize='sm' fontWeight='bold' fontFamily='mono'>
           {chain.data?.chainId ?? '—'}
         </Text>
-        <StatusTag status={syncing ? 'syncing' : 'success'} label={syncing ? 'Syncing' : 'Fully synced'} size='sm' />
+        {chain.data && (
+          <StatusTag
+            status={producing ? 'success' : 'warning'}
+            label={producing ? 'Producing blocks' : 'Stalled'}
+            size='sm'
+          />
+        )}
         <Text fontSize='sm' color='texts.subtle'>
           Genesis <RelativeTime value={chain.data?.genesisTime} mode='absolute' fontSize='sm' />
         </Text>
