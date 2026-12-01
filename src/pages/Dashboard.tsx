@@ -1,22 +1,12 @@
 import { Alert, Flex, Grid, GridItem, Link, SimpleGrid, Table, Text } from '@chakra-ui/react'
 import { formatDistanceToNow } from 'date-fns'
-import {
-  LuArrowLeftRight,
-  LuBlocks,
-  LuBox,
-  LuFileText,
-  LuGauge,
-  LuShieldCheck,
-  LuUsers,
-  LuVote,
-} from 'react-icons/lu'
+import { LuArrowLeftRight, LuBlocks, LuBox, LuFileText, LuGauge, LuUsers, LuVote } from 'react-icons/lu'
 import { Link as RouterLink } from 'react-router'
 import { BlockTimeChart } from '~components/dashboard/BlockTimeChart'
 import { BreakdownDonut } from '~components/dashboard/BreakdownDonut'
 import { LatestBlocksFeed } from '~components/dashboard/LatestBlocksFeed'
 import { LatestTransfersList } from '~components/dashboard/LatestTransfersList'
 import { RecentElectionsList } from '~components/dashboard/RecentElectionsList'
-import { ValidatorNetworkPanel } from '~components/dashboard/ValidatorNetworkPanel'
 import { EmptyState } from '~components/shared/EmptyState'
 import { HashDisplay } from '~components/shared/HashDisplay'
 import { PageHeader } from '~components/shared/PageHeader'
@@ -39,7 +29,6 @@ import {
   useOrganizations,
   useResolvedElectionTitles,
   useTransactions,
-  useValidators,
   useVotes,
 } from '~hooks/useVoconeApi'
 import { parseApiDate } from '~utils/format'
@@ -68,7 +57,6 @@ const DashboardPage = () => {
   const elections = useElections(0, ROWS, {}, IDLE_POLL_MS)
   const votes = useVotes(0, ROWS)
   const txs = useTransactions(0, ROWS, undefined, undefined, undefined, IDLE_POLL_MS)
-  const validators = useValidators(IDLE_POLL_MS)
   const orgSort = useOrgSortSupport()
   const organizations = useOrganizations(
     0,
@@ -107,9 +95,6 @@ const DashboardPage = () => {
   const lastBlockDate = parseApiDate(chain.data?.blockTimestamp)
   const lastBlockAgo = lastBlockDate ? formatDistanceToNow(lastBlockDate, { addSuffix: true }) : undefined
 
-  const validatorRows = validators.data?.validators ?? []
-  const validatorCount = chain.data?.validatorCount ?? validatorRows.length
-
   const voteRows = (votes.data?.votes ?? []).slice(0, ROWS)
   const txRows = (txs.data?.transactions ?? []).slice(0, ROWS)
   const blockRows = activity.blocks.slice(0, ROWS)
@@ -143,7 +128,7 @@ const DashboardPage = () => {
         </Alert.Root>
       )}
 
-      <SimpleGrid columns={{ base: 2, md: 4 }} gap={4}>
+      <SimpleGrid columns={{ base: 2, md: 3 }} gap={4}>
         <StatTile
           label='Average block time'
           value={avgBlockSecs > 0 ? `${avgBlockSecs.toFixed(1)}s` : '—'}
@@ -161,12 +146,6 @@ const DashboardPage = () => {
           value={(chain.data?.transactionCount ?? 0).toLocaleString()}
           help='Every action ever recorded'
           icon={<LuArrowLeftRight />}
-        />
-        <StatTile
-          label='Validators'
-          value={validatorCount.toLocaleString()}
-          help='Nodes confirming every block'
-          icon={<LuShieldCheck />}
         />
       </SimpleGrid>
 
@@ -219,14 +198,6 @@ const DashboardPage = () => {
           />
         </GridItem>
       </SimpleGrid>
-
-      <ValidatorNetworkPanel
-        validators={validatorRows}
-        isLoading={validators.isLoading}
-        avgBlockSecs={avgBlockSecs}
-        syncing={syncing}
-        right={<SeeAll to='/validators'>See all</SeeAll>}
-      />
 
       <SimpleGrid columns={{ base: 1, md: 2, lg: 3 }} gap={6}>
         <GridItem minW={0}>
@@ -288,11 +259,11 @@ const DashboardPage = () => {
         <GridItem minW={0}>
           <PageSection
             title='Latest blocks'
-            subtitle='The most recently sealed blocks and who proposed them.'
+            subtitle='The most recently sealed blocks.'
             right={<SeeAll to='/blocks'>See all</SeeAll>}
             minH={PANEL_MIN_H}
           >
-            <LatestBlocksFeed blocks={blockRows} validators={validatorRows} isLoading={activity.isLoading} />
+            <LatestBlocksFeed blocks={blockRows} isLoading={activity.isLoading} />
           </PageSection>
         </GridItem>
 

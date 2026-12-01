@@ -11,7 +11,7 @@ import { PaginationControls } from '~components/shared/PaginationControls'
 import { RelativeTime } from '~components/shared/RelativeTime'
 import { TechnicalDetails } from '~components/shared/TechnicalDetails'
 import { useUrlListState } from '~hooks/useUrlListState'
-import { useBlocks, useValidators } from '~hooks/useVoconeApi'
+import { useBlocks } from '~hooks/useVoconeApi'
 import { totalPagesOf } from '~utils/pagination'
 
 const DEFAULTS = { page: '0', chainId: '', hash: '', proposer: '', txs: 'all' }
@@ -37,10 +37,6 @@ const BlocksPage = () => {
   }, [drafts, chainId, hashFilter, proposer, setState])
 
   const blocks = useBlocks(page, 25, chainId || undefined, hashFilter || undefined, proposer || undefined)
-  const validators = useValidators()
-  // The block list only carries proposer addresses; the validator list is the
-  // only place a human-readable name exists, so join them here.
-  const nameByAddress = new Map((validators.data?.validators ?? []).map((v) => [v.address.toLowerCase(), v.name]))
   const rows = (blocks.data?.blocks ?? []).filter((b) => (onlyWithTxs === 'withTx' ? b.txCount > 0 : true))
 
   return (
@@ -99,12 +95,11 @@ const BlocksPage = () => {
                 <Table.ColumnHeader>Height</Table.ColumnHeader>
                 <Table.ColumnHeader>Hash</Table.ColumnHeader>
                 <Table.ColumnHeader>Time</Table.ColumnHeader>
-                <Table.ColumnHeader>Proposed by</Table.ColumnHeader>
                 <Table.ColumnHeader textAlign='end'>Txs</Table.ColumnHeader>
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {blocks.isLoading && <TableRowsSkeleton columns={5} />}
+              {blocks.isLoading && <TableRowsSkeleton columns={4} />}
               {rows.map((b) => (
                 <Table.Row key={b.hash}>
                   <Table.Cell>
@@ -117,11 +112,6 @@ const BlocksPage = () => {
                   </Table.Cell>
                   <Table.Cell>
                     <RelativeTime value={b.time} mode='relative' fontSize='sm' />
-                  </Table.Cell>
-                  <Table.Cell>
-                    {nameByAddress.get(b.proposer?.toLowerCase() ?? '') ?? (
-                      <HashDisplay value={b.proposer} copyLabel='Proposer address' />
-                    )}
                   </Table.Cell>
                   <Table.Cell textAlign='end'>{b.txCount}</Table.Cell>
                 </Table.Row>
