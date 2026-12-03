@@ -20,26 +20,12 @@ import type { Election } from '~types/api'
 export type AnonymityMechanism = 'zk' | 'blind-csp'
 
 /**
- * The CSP census origin whose authorizations are blind-signed.
- *
- * Two caveats this constant exists to pin down, both verified against
- * vocdoni-node rather than assumed:
- *
- * 1. `OFF_CHAIN_CA` (v1) must **not** be treated as blind. Note that the
- *    turnout gauge's `/CA|CSP|OFF_CHAIN/` off-chain test matches both origins
- *    and several non-CSP ones, so it is not reusable as an anonymity check.
- * 2. The origin is strong evidence, not a protocol guarantee. `vochain/
- *    transaction/proof.go` routes both CA origins to the same `ProofVerifierCSP`
- *    — `V2` only selects a different salt derivation (per-process instead of the
- *    legacy per-organization one) — and that verifier accepts all four
- *    `ProofCA` types under either origin. Blindness is therefore only
- *    authoritative *per vote*, in `proof.ca.type`; see {@link caProofMeaning},
- *    which the vote page renders for exactly that reason. Every CSP election
- *    sampled on the public dev and LTS gateways agrees with the mapping below
- *    (20 v1 elections signed, 4 v2 elections blind-signed), so the origin is the
- *    right election-level reading — it just cannot be the only one offered.
+ * CSP census origins whose authorizations are blind-signed. `OFF_CHAIN_CA` (v1) is not blind,
+ * although the turnout gauge's `/CA|CSP|OFF_CHAIN/` test matches it. For v1/v2 the origin is
+ * evidence, not a guarantee (their verifier accepts every `ProofCA` type), so the per-vote
+ * `proof.ca.type` stays authoritative; see {@link caProofMeaning}.
  */
-const BLIND_CSP_ORIGIN = 'OFF_CHAIN_CA_V2'
+const BLIND_CSP_ORIGINS = new Set(['OFF_CHAIN_CA_V2', 'OFF_CHAIN_CA_V3_BLIND'])
 
 /** A statement about this election, and the raw fields it was derived from. */
 export interface AnonymitySentence {
@@ -76,7 +62,8 @@ const MECHANISMS: Record<AnonymityMechanism, MechanismCopy> = {
       'The census authority authorized each ballot with a blind signature: it signed a blinded request, so it never saw the ballot or the address that cast it and holds no link between a voter and their vote.',
     sentence: {
       text: 'The census authority authorizes each ballot with a blind signature — it never sees the ballot or the address that casts it, so it holds no record linking a voter to their vote.',
-      fields: `census.censusOrigin = ${BLIND_CSP_ORIGIN}`,
+      // resolveAnonymity replaces this placeholder with the actual origin value.
+      fields: 'census.censusOrigin',
     },
   },
 }
@@ -111,9 +98,10 @@ const EMPTY: AnonymityReading = { mechanisms: [], anonymous: false, sentences: [
 export const resolveAnonymity = (election?: Election): AnonymityReading => {
   if (!election) return EMPTY
 
+  const origin = election.census?.censusOrigin ?? ''
   const mechanisms: AnonymityMechanism[] = []
   if (election.voteMode?.anonymous === true) mechanisms.push('zk')
-  if (election.census?.censusOrigin === BLIND_CSP_ORIGIN) mechanisms.push('blind-csp')
+  if (BLIND_CSP_ORIGINS.has(origin)) mechanisms.push('blind-csp')
 
   if (mechanisms.length === 0) {
     return {
@@ -122,7 +110,11 @@ export const resolveAnonymity = (election?: Election): AnonymityReading => {
     }
   }
 
-  const copy = mechanisms.map((m) => MECHANISMS[m])
+  const copy = mechanisms.map((m) => {
+    if (m !== 'blind-csp') return MECHANISMS[m]
+    // Inject the actual origin so the UI shows which blind-CSP variant is in force.
+    return { ...MECHANISMS[m], sentence: { ...MECHANISMS[m].sentence, fields: `census.censusOrigin = ${origin}` } }
+  })
   return {
     mechanisms,
     anonymous: true,

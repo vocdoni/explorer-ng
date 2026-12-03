@@ -29,6 +29,23 @@ describe('resolveAnonymity', () => {
     expect(r.sentences.some((s) => s.text.includes(LINKED))).toBe(false)
   })
 
+  it('treats OFF_CHAIN_CA_V3_BLIND as blind-CSP anonymous', () => {
+    // V3_BLIND uses a per-election key; it must not print the "linked" sentence.
+    const r = resolveAnonymity(election('OFF_CHAIN_CA_V3_BLIND', false))
+    expect(r.mechanisms).toEqual(['blind-csp'])
+    expect(r.badge).toBe('Anonymous · blind signature')
+    expect(r.sentences.map((s) => s.fields)).toEqual(['census.censusOrigin = OFF_CHAIN_CA_V3_BLIND'])
+    expect(r.sentences.some((s) => s.text.includes(LINKED))).toBe(false)
+  })
+
+  it('does not treat OFF_CHAIN_CA_V3_ECDSA as anonymous', () => {
+    // V3_ECDSA is a signed (not blind) CSP — the voter identifier is linkable.
+    const r = resolveAnonymity(election('OFF_CHAIN_CA_V3_ECDSA', false))
+    expect(r.mechanisms).toEqual([])
+    expect(r.anonymous).toBe(false)
+    expect(r.sentences.some((s) => s.text.includes(LINKED))).toBe(true)
+  })
+
   it('does not treat the v1 CSP origin as anonymous', () => {
     // `OFF_CHAIN_CA` matches the turnout gauge's /CA|CSP|OFF_CHAIN/ off-chain
     // test, so that regex must never be reused as the anonymity check.
@@ -45,6 +62,7 @@ describe('resolveAnonymity', () => {
     expect(r.badge).toBe('Anonymous')
     expect(r.sentences).toHaveLength(2)
     expect(r.sentences.some((s) => s.text.includes(LINKED))).toBe(false)
+    expect(r.sentences.find((s) => s.fields.startsWith('census'))?.fields).toBe('census.censusOrigin = OFF_CHAIN_CA_V2')
   })
 
   it('says nothing when the record carries no anonymity signal at all', () => {
