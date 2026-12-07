@@ -1,0 +1,102 @@
+name: Container image
+
+# One gateway-agnostic image per commit: docker/entrypoint.sh writes the gateway
+# into runtime-config.js at container start, so servers pin it by digest or sha tag.
+
+on:
+  push:
+    branches:
+      - main
+      - stage
+      - lts
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Full commit sha to build instead of the selected ref (leaves the branch tag alone)'
+        required: false
+        type: string
+
+concurrency:
+  # Queue rather than cancel, so the branch tag always ends on the last push.
+  group: image-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/vocdoni/explorer-ng
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout cannot fetch an abbreviated sha, so reject one up front.
+      - name: Validate sha input
+        if: inputs.sha != ''
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character lowercase commit sha"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+
+      # An explicit sha may be an older commit, so it must not move the branch tag.
+      - name: Compute tags
+        id: vars
+        env:
+          SHA_INPUT: ${{ inputs.sha }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          tags="${IMAGE}:${sha}"
+          if [ -z "$SHA_INPUT" ]; then
+            tags="${tags}"$'\n'"${IMAGE}:${GITHUB_REF_NAME//\//-}"
+          fi
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "${tags}"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.vars.outputs.tags }}
+          labels: |
+            org.opencontainers.image.revision=${{ steps.vars.outputs.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Summary
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.vars.outputs.tags }}
+        run: |
+          {
+            echo "### ${IMAGE}@${DIGEST}"
+            echo '```'
+            echo "${TAGS}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
