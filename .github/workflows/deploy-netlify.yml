@@ -1,18 +1,15 @@
 name: Deploy to Netlify
 
-# Single deploy target for every environment, mirroring vocdoni.io's setup: the Netlify site and
-# every build-time value come from the GitHub environment selected below, so this file never
-# hardcodes a site:
+# Single deploy target for every environment: the Netlify site and every build-time value come from the
+# GitHub environment selected below, so this file never hardcodes a site.
 #
-#   push to `lts`   -> `production`    -> the stable explorer (LTS gateway)
-#   push to `stage` -> `stage`         -> staging site (a production deploy of *that* site)
-#   push to `main`  -> `develop`       -> dev site (a production deploy of *that* site)
-#   PR into `lts`   -> `production`    -> preview deploy on the stable site
-#   PR into `stage` -> `stage`         -> preview deploy on the staging site
-#   any other PR    -> `pull request`  -> preview deploy on the preview site
+#   push to `main`       -> `develop`               -> dev site (a production deploy of *that* site)
+#   PR into `main`       -> `pull request`          -> preview deploy on the preview site
+#   dispatch (sha, env)  -> `stage` or `production` -> that site; vocdoni-infra's apply runs it from the
+#                                                      STG and LTS release manifests
 #
-# A PR is previewed on the site it is about to land on, built against that site's gateway, so a
-# promotion PR (main -> stage, stage -> lts) shows what the target will serve after the merge.
+# A dispatch builds without the VOCONE_* build env, so stage and production get the same bundle, and
+# writes the environment's values into runtime-config.js, which the app reads first.
 #
 # Each environment must define:
 #   variable  NETLIFY_SITE_ID
@@ -27,18 +24,25 @@ name: Deploy to Netlify
 on:
   push:
     branches:
-      - lts
-      - stage
       - main
   pull_request:
     branches:
-      - lts
-      - stage
       - main
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit to deploy
+        type: string
+        required: true
+      env:
+        description: GitHub environment, which selects the Netlify site
+        type: choice
+        options: [stage, production]
+        required: true
 
 concurrency:
-  # Never cancel a branch deploy midway; superseded PR previews are worth cancelling.
-  group: netlify-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Never cancel a deploy midway; superseded PR previews are worth cancelling.
+  group: netlify-${{ github.workflow }}-${{ github.event.pull_request.number || inputs.env || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -57,23 +61,37 @@ jobs:
     # only sees its own separate secrets store), so the whole job is skipped
     # rather than left to fail on empty credentials. A dependency bump doesn't
     # need a deploy preview.
-    if: github.actor != 'dependabot[bot]'
+    # A dispatch deploys only from the default branch's workflow, so a branch cannot redefine the deploy.
+    if: >-
+      github.actor != 'dependabot[bot]'
+      && (github.event_name != 'workflow_dispatch'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
 
     runs-on: ubuntu-latest
 
     # Selects which variables the job sees (see the header comment for the mapping and the
     # required configuration). Environment variables are only injected into a job that names
     # its environment, so without this every `vars.*` below resolves to empty.
+    # A dispatch records its own deployment below, with the deployed sha as ref instead of the branch's.
     environment:
       name: >-
-        ${{ github.event_name == 'pull_request'
-        && (github.base_ref == 'lts' && 'production' || (github.base_ref == 'stage' && 'stage' || 'pull request'))
-        || (github.ref_name == 'lts' && 'production' || (github.ref_name == 'stage' && 'stage' || 'develop')) }}
+        ${{ github.event_name == 'workflow_dispatch' && inputs.env
+        || (github.event_name == 'pull_request' && 'pull request' || 'develop') }}
       url: ${{ steps.deploy.outputs.deploy-url }}
+      deployment: ${{ github.event_name != 'workflow_dispatch' }}
 
     steps:
+      - name: Check the dispatched sha
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then echo "::error::sha must be a full 40-character commit: $SHA"; exit 1; fi
+
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
 
       # Must precede setup-node: `cache: 'pnpm'` shells out to `pnpm store path`
       # to locate the cache directory, so pnpm has to already be on PATH. With
@@ -102,11 +120,22 @@ jobs:
       - name: Build project
         run: pnpm build
         env:
-          # Vite's `envPrefix` (see vite.config.ts) exposes these to the bundle.
-          # They come from the environment selected above, so each site, and each
-          # PR preview on it, is built against that site's own gateway.
+          # Vite's `envPrefix` (see vite.config.ts) exposes these to the bundle. A dispatch leaves them
+          # empty and sets them in runtime-config.js below instead.
+          VOCONE_API_URL: ${{ github.event_name != 'workflow_dispatch' && vars.VOCONE_API_URL || '' }}
+          VOCONE_REFRESH_MS: ${{ github.event_name != 'workflow_dispatch' && vars.VOCONE_REFRESH_MS || '' }}
+
+      # Same shape as docker/entrypoint.sh; unset values are left out so the app's own fallbacks apply.
+      - name: Write runtime-config.js
+        if: github.event_name == 'workflow_dispatch'
+        env:
           VOCONE_API_URL: ${{ vars.VOCONE_API_URL }}
           VOCONE_REFRESH_MS: ${{ vars.VOCONE_REFRESH_MS }}
+        run: |
+          cfg=$(jq -n '{VOCONE_API_URL: env.VOCONE_API_URL, VOCONE_REFRESH_MS: env.VOCONE_REFRESH_MS}
+            | with_entries(select(.value != null and .value != ""))')
+          printf 'window.__RUNTIME_CONFIG__ = %s\n' "$cfg" > dist/runtime-config.js
+          cat dist/runtime-config.js
 
       - name: Deploy to Netlify
         id: deploy
@@ -139,3 +168,21 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
         timeout-minutes: 10
+
+      # The record vocdoni-infra's apply and drift check read: its ref is the deployed sha, not a branch.
+      - name: Record the deployment
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          ENV_NAME: ${{ inputs.env }}
+          URL: ${{ steps.deploy.outputs.deploy-url }}
+        run: |
+          id=$(jq -n --arg ref "$SHA" --arg env "$ENV_NAME" '{ref: $ref, environment: $env, auto_merge: false,
+              required_contexts: [], production_environment: ($env == "production"),
+              description: "Netlify deploy of \($ref)"}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success \
+            -f environment="$ENV_NAME" -f environment_url="$URL" \
+            -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          echo "recorded deployment $id: $ENV_NAME $SHA"
