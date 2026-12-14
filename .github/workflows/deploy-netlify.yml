@@ -144,7 +144,7 @@ jobs:
           publish-dir: './dist'
           # The branch whose pushes are production deploys *for the selected site*. Following the
           # pushed ref makes every branch push a production deploy of whichever site its
-          # environment points at (main is "production" on the dev site, lts on the stable one).
+          # environment points at (main is "production" on the dev site).
           # On a pull_request run the workflow sits on the PR merge ref, which never matches, so
           # PRs always get preview deploys.
           production-branch: ${{ github.event_name == 'pull_request' && 'main' || github.ref_name }}
