@@ -150,11 +150,11 @@ export interface QuestionResultView {
   /** Pick-slots voters left empty. Multichoice only; 0 elsewhere. */
   blankPicks: number
   /**
-   * Ballots the chain accepted that added nothing to this question's row (left blank or
+   * Ballots the chain accepted that added nothing to this question's row (empty or
    * discarded at the count). Single-choice final tallies only; 0 elsewhere. A lower bound
    * on a weighted census.
    */
-  blankBallots: number
+  nullBallots: number
   /** Index of the sole leader, or -1 when the tally is empty or tied. */
   leader: number
   /** Counted units on values no published choice claims — surfaced, never dropped. */
@@ -489,7 +489,7 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
     const questionBallots = kind === 'single-choice' ? rowTotal : ballots
 
     // Accepted envelopes that never reached a choice column; a weighted census can make the row exceed them.
-    const blankBallots =
+    const nullBallots =
       kind === 'single-choice' && !provisional && (maxValue ?? 0) > 0 && base.acceptedBallots !== undefined
         ? Math.max(0, base.acceptedBallots - rowTotal)
         : 0
@@ -518,7 +518,7 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
       blankPicks,
       leader: soleLeader(counts),
       unattributed: Math.max(0, rowTotal - total - blankPicks),
-      blankBallots,
+      nullBallots,
     }
   })
 
