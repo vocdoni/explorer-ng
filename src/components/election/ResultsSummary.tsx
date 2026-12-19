@@ -4,7 +4,7 @@ import { StatTile } from '~components/shared/StatTile'
 import { Tooltip } from '~components/ui/Tooltip'
 import type { Election } from '~types/api'
 import type { ElectionResultsView } from '~utils/ballotResults'
-import { KIND_COPY, provisionalSentence, readingSentence } from './resultsCopy'
+import { KIND_COPY, aggregateMisconfiguredSentence, provisionalSentence, readingSentence } from './resultsCopy'
 
 /** One figure when every question agrees on it, a range when they do not. */
 const span = (values: (number | undefined)[]): string | undefined => {
@@ -55,11 +55,17 @@ export const ResultsSummary = ({
       }
     >
       <Stack gap={4}>
-        <Text fontSize='sm'>
-          {results.raw
-            ? 'This tally could not be interpreted: the election’s published configuration does not say how its ballots were laid out. The raw matrix below is exactly what the chain returned.'
-            : readingSentence(results)}
-        </Text>
+        {results.aggregateMisconfigured ? (
+          <Text fontSize='sm' color='orange.fg'>
+            {aggregateMisconfiguredSentence(results.acceptedBallots)}
+          </Text>
+        ) : (
+          <Text fontSize='sm'>
+            {results.raw
+              ? 'This tally could not be interpreted: the election’s published configuration does not say how its ballots were laid out. The raw matrix below is exactly what the chain returned.'
+              : readingSentence(results)}
+          </Text>
+        )}
 
         {!results.raw && (
           <SimpleGrid columns={{ base: 2, md: 4 }} gap={3}>
@@ -95,14 +101,14 @@ export const ResultsSummary = ({
           </Text>
         )}
 
-        {!results.hasResults && (
+        {!results.hasResults && !results.aggregateMisconfigured && (
           <Text fontSize='sm' color='texts.subtle'>
             Every option in this tally is zero — the chain published a count, but no ballot it could attribute reached
             it.
           </Text>
         )}
 
-        {results.synthesizedLabels && (
+        {results.synthesizedLabels && !results.aggregateMisconfigured && (
           <Text fontSize='sm' color='texts.subtle'>
             This election did not publish its questions to the chain, so options are shown by position rather than by
             name.

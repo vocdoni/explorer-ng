@@ -3,10 +3,12 @@ import { useState } from 'react'
 import { PageSection } from '~components/shared/PageSection'
 import { Tooltip } from '~components/ui/Tooltip'
 import type { ElectionResultsView, QuestionResultView } from '~utils/ballotResults'
-import { KIND_COPY } from './resultsCopy'
+import { BLANK_BALLOTS_HELP, BLANK_BALLOTS_LABEL, KIND_COPY } from './resultsCopy'
 import { SegmentedControl } from './SegmentedControl'
 
 type View = 'chart' | 'table'
+
+const plural = (count: number) => (count === 1 ? '' : 's')
 
 const VIEW_OPTIONS: { value: View; label: string }[] = [
   { value: 'chart', label: 'Chart' },
@@ -21,6 +23,7 @@ const subtitle = (question: QuestionResultView, results: ElectionResultsView, in
   switch (results.kind) {
     case 'single-choice':
       parts.push(`${question.total.toLocaleString()} ballots counted`)
+      if (question.blankBallots > 0) parts.push(`${question.blankBallots.toLocaleString()} blank / null`)
       break
     case 'approval':
       if (question.ballots) parts.push(`${question.ballots.toLocaleString()} ballots counted`)
@@ -73,7 +76,17 @@ export const QuestionResultsCard = ({
     ...(question.blankPicks > 0
       ? [{ key: 'abstain' as const, label: 'Blank picks', value: question.blankPicks, percent: null }]
       : []),
+    // Ballots that added nothing to this question: no bar, no share, like blank picks.
+    ...(question.blankBallots > 0
+      ? [{ key: 'blank' as const, label: BLANK_BALLOTS_LABEL, value: question.blankBallots, percent: null }]
+      : []),
   ]
+  // Shares are of the options only when there are blank ballots to tell apart from them.
+  const totalLabel = copy.sharesSumTo100
+    ? question.blankBallots > 0
+      ? 'Total for the options'
+      : 'Total'
+    : 'Ballots counted'
 
   return (
     <PageSection
@@ -93,7 +106,7 @@ export const QuestionResultsCard = ({
             <Box key={row.key}>
               <HStack justify='space-between' mb={1} fontSize='sm' gap={3}>
                 <HStack gap={2} minW={0}>
-                  <Text truncate color={row.key === 'abstain' ? 'texts.subtle' : undefined}>
+                  <Text truncate color={typeof row.key !== 'number' ? 'texts.subtle' : undefined}>
                     {row.label}
                   </Text>
                   {idx === question.leader && showLeader && (
@@ -134,7 +147,7 @@ export const QuestionResultsCard = ({
             <Table.Body>
               {rows.map((row, idx) => (
                 <Table.Row key={row.key}>
-                  <Table.Cell color={row.key === 'abstain' ? 'texts.subtle' : undefined}>
+                  <Table.Cell color={typeof row.key !== 'number' ? 'texts.subtle' : undefined}>
                     <HStack gap={2}>
                       <Text>{row.label}</Text>
                       {idx === question.leader && showLeader && <Badge colorPalette='green'>{copy.leaderBadge}</Badge>}
@@ -148,7 +161,7 @@ export const QuestionResultsCard = ({
                 {/* Only claim a 100% total where the shares genuinely partition the
                     whole. For approval and multichoice they do not, and the old
                     hardcoded "100%" footer was simply false. */}
-                <Table.Cell fontWeight='bold'>{copy.sharesSumTo100 ? 'Total' : 'Ballots counted'}</Table.Cell>
+                <Table.Cell fontWeight='bold'>{totalLabel}</Table.Cell>
                 <Table.Cell textAlign='end' fontWeight='bold'>
                   {(copy.sharesSumTo100 ? question.total : (question.ballots ?? 0)).toLocaleString()}
                 </Table.Cell>
@@ -163,8 +176,18 @@ export const QuestionResultsCard = ({
 
       {question.blankPicks > 0 && (
         <Tooltip content='Pick slots voters left empty. Not a vote against any option.'>
-          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content'>
+          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content' tabIndex={0}>
             {question.blankPicks.toLocaleString()} pick slot{question.blankPicks === 1 ? ' was' : 's were'} left empty.
+          </Text>
+        </Tooltip>
+      )}
+
+      {question.blankBallots > 0 && (
+        <Tooltip content={BLANK_BALLOTS_HELP}>
+          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content' tabIndex={0}>
+            {results.acceptedBallots !== undefined
+              ? `${question.blankBallots.toLocaleString()} of the ${results.acceptedBallots.toLocaleString()} ballot${plural(results.acceptedBallots)} the chain accepted added nothing to this question.`
+              : `${question.blankBallots.toLocaleString()} ballot${plural(question.blankBallots)} added nothing to this question.`}
           </Text>
         </Tooltip>
       )}
