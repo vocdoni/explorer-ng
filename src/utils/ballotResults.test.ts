@@ -148,6 +148,11 @@ describe('buildElectionResults: aggregate-sum misconfiguration', () => {
     expect(view?.raw).toBe(true)
   })
 
+  it('still decodes the ballots of a two-question election summed into maxValue 0', () => {
+    const e = election({ questions: [2, 2], tally: { maxCount: 2, maxValue: 0 }, result: [['4'], ['3']], voteCount: 9 })
+    expect(resolveResultsKind(e)).toBe('single-choice')
+  })
+
   it('does not flag a no-metadata budget shape with several fields', () => {
     const view = buildElectionResults(
       election({ tally: { maxCount: 3, maxValue: 0 }, result: [['30'], ['70'], ['0']], voteCount: 50 })

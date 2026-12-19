@@ -526,13 +526,8 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
 }
 
 /**
- * The resolved ballot layout on its own — shared with the vote-detail decoder.
- *
- * Undefined for a raw view: those carry a placeholder `kind` so the copy tables stay
- * total, but the layout was never actually established, and a caller decoding a single
- * ballot with it would produce exactly the confident mis-reading this module exists to
- * prevent. An aggregate-misconfigured election is the exception: its tally is broken, but
- * each ballot is still a choice index, so a ballot decodes as single-choice.
+ * The resolved ballot layout for the vote-detail decoder. Undefined for a raw view, whose `kind` is a
+ * placeholder; an aggregate-misconfigured election still decodes as single-choice, since only its tally is broken.
  */
 export const resolveResultsKind = (election?: Election): ResultsKind | undefined => {
   const view = buildElectionResults(election)
