@@ -110,3 +110,15 @@ export const provisionalSentence = (status: string | undefined, encrypted: boole
   }
   return 'Voting has closed but the final tally has not been published yet. These numbers are provisional.'
 }
+
+export const BLANK_BALLOTS_LABEL = 'Blank / null ballots'
+
+/** The tally cannot tell an empty ballot from a discarded one, so both share this label. */
+export const BLANK_BALLOTS_HELP =
+  'Ballots the chain accepted that added nothing to this question: left blank, or discarded at the count because they could not be decrypted or broke the ballot rules. The tally does not tell the two apart. On a weighted census this is a minimum.'
+
+/** A sum-mode tally cannot be turned back into votes, so the copy says so instead of showing counts. */
+export const aggregateMisconfiguredSentence = (acceptedBallots?: number): string =>
+  `This election is set up to add ballot values together, not to count ballots per option (tallyMode.maxValue = 0). Each ballot adds the number of the option it picked (0 for the first option, 1 for the second, and so on), so a vote for the first option adds nothing and the figures below are sums, not votes. They cannot be turned back into votes per option.${
+    acceptedBallots ? ` The chain accepted ${acceptedBallots.toLocaleString()} ballot${acceptedBallots === 1 ? '' : 's'}; each one can still be read on its own in the Votes tab.` : ''
+  }`

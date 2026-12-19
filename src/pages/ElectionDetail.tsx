@@ -159,7 +159,7 @@ const ElectionDetailPage = () => {
                 hint='Results appear once voting closes and the tally is published.'
               />
             ) : results?.raw ? (
-              <RawResultsMatrix matrix={results.matrix} />
+              <RawResultsMatrix matrix={results.matrix} aggregate={results.aggregateMisconfigured} />
             ) : (
               results?.questions.map((question, qi) => (
                 <QuestionResultsCard
