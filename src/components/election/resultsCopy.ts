@@ -119,6 +119,6 @@ export const BLANK_BALLOTS_HELP =
 
 /** A sum-mode tally cannot be turned back into votes, so the copy says so instead of showing counts. */
 export const aggregateMisconfiguredSentence = (acceptedBallots?: number): string =>
-  `This election is set up to add ballot values together, not to count ballots per option (tallyMode.maxValue = 0). Each ballot adds the number of the option it picked (0 for the first option, 1 for the second, and so on), so a vote for the first option adds nothing and the figures below are sums, not votes. They cannot be turned back into votes per option.${
+  `This election is set up to add ballot values together, not to count ballots per option (tallyMode.maxValue = 0). Each ballot adds the number of the option it picked (0 for the first option, 1 for the second, and so on), times the voter’s weight, so a vote for the first option adds nothing and the figures below are sums, not votes. They cannot be turned back into votes per option.${
     acceptedBallots ? ` The chain accepted ${acceptedBallots.toLocaleString()} ballot${acceptedBallots === 1 ? '' : 's'}; each one can still be read on its own in the Votes tab.` : ''
   }`

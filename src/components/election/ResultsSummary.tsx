@@ -108,7 +108,7 @@ export const ResultsSummary = ({
           </Text>
         )}
 
-        {results.synthesizedLabels && (
+        {results.synthesizedLabels && !results.aggregateMisconfigured && (
           <Text fontSize='sm' color='texts.subtle'>
             This election did not publish its questions to the chain, so options are shown by position rather than by
             name.

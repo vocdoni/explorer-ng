@@ -176,7 +176,7 @@ export const QuestionResultsCard = ({
 
       {question.blankPicks > 0 && (
         <Tooltip content='Pick slots voters left empty. Not a vote against any option.'>
-          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content'>
+          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content' tabIndex={0}>
             {question.blankPicks.toLocaleString()} pick slot{question.blankPicks === 1 ? ' was' : 's were'} left empty.
           </Text>
         </Tooltip>
@@ -184,7 +184,7 @@ export const QuestionResultsCard = ({
 
       {question.blankBallots > 0 && (
         <Tooltip content={BLANK_BALLOTS_HELP}>
-          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content'>
+          <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content' tabIndex={0}>
             {results.acceptedBallots !== undefined
               ? `${question.blankBallots.toLocaleString()} of the ${results.acceptedBallots.toLocaleString()} ballot${plural(results.acceptedBallots)} the chain accepted added nothing to this question.`
               : `${question.blankBallots.toLocaleString()} ballot${plural(question.blankBallots)} added nothing to this question.`}
