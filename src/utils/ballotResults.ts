@@ -412,12 +412,12 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
     (costExponent ?? 0) > 1 ||
     budgetFromWeight ||
     budgetProperty !== undefined
+  // Without metadata the field count is unknown, so only a single summed field is certain to be a choice index.
   const aggregateMisconfigured =
     maxValue === 0 &&
     !budgetSignal &&
-    questionCount > 0 &&
-    maxCount === questionCount &&
-    (claimed === undefined || claimed === 'single-choice')
+    (claimed === undefined || claimed === 'single-choice') &&
+    (questionCount > 0 ? maxCount === questionCount : maxCount === 1)
   if (aggregateMisconfigured) {
     return {
       ...rawView(
@@ -531,9 +531,11 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
  * Undefined for a raw view: those carry a placeholder `kind` so the copy tables stay
  * total, but the layout was never actually established, and a caller decoding a single
  * ballot with it would produce exactly the confident mis-reading this module exists to
- * prevent.
+ * prevent. An aggregate-misconfigured election is the exception: its tally is broken, but
+ * each ballot is still a choice index, so a ballot decodes as single-choice.
  */
 export const resolveResultsKind = (election?: Election): ResultsKind | undefined => {
   const view = buildElectionResults(election)
+  if (view?.aggregateMisconfigured) return 'single-choice'
   return view && !view.raw ? view.kind : undefined
 }

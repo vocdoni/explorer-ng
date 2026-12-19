@@ -115,7 +115,8 @@ describe('buildElectionResults: aggregate-sum misconfiguration', () => {
     expect(view?.raw).toBe(true)
     expect(view?.questions).toEqual([])
     expect(view?.matrix).toEqual([[0]])
-    expect(resolveResultsKind(election(real))).toBeUndefined()
+    // The tally is broken, but each ballot is still a choice index.
+    expect(resolveResultsKind(election(real))).toBe('single-choice')
   })
 
   it('flags an election without a declared type when the shape matches', () => {
@@ -123,6 +124,36 @@ describe('buildElectionResults: aggregate-sum misconfiguration', () => {
       election({ questions: [3], type: null, tally: { maxCount: 1, maxValue: 0 }, result: [['7']] })
     )
     expect(view?.aggregateMisconfigured).toBe(true)
+  })
+
+  it('flags a no-metadata election with a single summed field', () => {
+    const view = buildElectionResults(election({ tally: { maxCount: 1, maxValue: 0 }, result: [['7']] }))
+    expect(view?.aggregateMisconfigured).toBe(true)
+    expect(view?.raw).toBe(true)
+  })
+
+  it('flags a two-question single-choice election summed into maxValue 0', () => {
+    const view = buildElectionResults(
+      election({
+        questions: [2, 2],
+        tally: { maxCount: 2, maxValue: 0 },
+        result: [
+          ['4', '4'],
+          ['3', '2'],
+        ],
+        voteCount: 9,
+      })
+    )
+    expect(view?.aggregateMisconfigured).toBe(true)
+    expect(view?.raw).toBe(true)
+  })
+
+  it('does not flag a no-metadata budget shape with several fields', () => {
+    const view = buildElectionResults(
+      election({ tally: { maxCount: 3, maxValue: 0 }, result: [['30'], ['70'], ['0']], voteCount: 50 })
+    )
+    expect(view?.kind).toBe('budget')
+    expect(view?.aggregateMisconfigured).toBe(false)
   })
 
   it('does not flag a budget-based election with maxValue 0', () => {
