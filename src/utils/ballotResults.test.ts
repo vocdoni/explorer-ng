@@ -35,7 +35,7 @@ const election = (spec: Spec): Election => {
   } as Election
 }
 
-describe('buildElectionResults: blank ballots', () => {
+describe('buildElectionResults: null ballots', () => {
   const single = { tally: { maxCount: 1, maxValue: 1 }, result: [['5', '3']], voteCount: 10, questions: [2] }
 
   it('counts accepted ballots that reached no choice column', () => {
@@ -43,28 +43,28 @@ describe('buildElectionResults: blank ballots', () => {
     expect(view?.raw).toBe(false)
     expect(view?.acceptedBallots).toBe(10)
     const [question] = view?.questions ?? []
-    expect(question?.blankBallots).toBe(2)
+    expect(question?.nullBallots).toBe(2)
     expect(question?.total).toBe(8)
     expect(question?.ballots).toBe(8)
     expect(question?.choices.map((c) => c.percent)).toEqual([62.5, 37.5])
   })
 
-  it('reports no blank ballots when every accepted ballot was counted', () => {
+  it('reports no null ballots when every accepted ballot was counted', () => {
     const [question] = buildElectionResults(election({ ...single, voteCount: 8 }))?.questions ?? []
-    expect(question?.blankBallots).toBe(0)
+    expect(question?.nullBallots).toBe(0)
   })
 
-  it('reports no blank ballots when the row exceeds voteCount (weighted census)', () => {
+  it('reports no null ballots when the row exceeds voteCount (weighted census)', () => {
     const [question] = buildElectionResults(election({ ...single, voteCount: 4 }))?.questions ?? []
-    expect(question?.blankBallots).toBe(0)
+    expect(question?.nullBallots).toBe(0)
   })
 
-  it('reports no blank ballots on a running tally', () => {
+  it('reports no null ballots on a running tally', () => {
     const [question] = buildElectionResults(election({ ...single, finalResults: false }))?.questions ?? []
-    expect(question?.blankBallots).toBe(0)
+    expect(question?.nullBallots).toBe(0)
   })
 
-  it('counts blank ballots per question of a multi-question election', () => {
+  it('counts null ballots per question of a multi-question election', () => {
     const view = buildElectionResults(
       election({
         questions: [2, 2],
@@ -76,10 +76,10 @@ describe('buildElectionResults: blank ballots', () => {
         voteCount: 9,
       })
     )
-    expect(view?.questions.map((q) => q.blankBallots)).toEqual([1, 4])
+    expect(view?.questions.map((q) => q.nullBallots)).toEqual([1, 4])
   })
 
-  it('does not count blank ballots for a budget tally', () => {
+  it('does not count null ballots for a budget tally', () => {
     const view = buildElectionResults(
       election({
         type: { name: 'budget-based' },
@@ -89,7 +89,7 @@ describe('buildElectionResults: blank ballots', () => {
       })
     )
     expect(view?.kind).toBe('budget')
-    expect(view?.questions[0]?.blankBallots).toBe(0)
+    expect(view?.questions[0]?.nullBallots).toBe(0)
     expect(view?.aggregateMisconfigured).toBe(false)
   })
 

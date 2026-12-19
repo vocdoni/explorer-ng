@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { PageSection } from '~components/shared/PageSection'
 import { Tooltip } from '~components/ui/Tooltip'
 import type { ElectionResultsView, QuestionResultView } from '~utils/ballotResults'
-import { BLANK_BALLOTS_HELP, BLANK_BALLOTS_LABEL, KIND_COPY } from './resultsCopy'
+import { NULL_BALLOTS_HELP, NULL_BALLOTS_LABEL, KIND_COPY } from './resultsCopy'
 import { SegmentedControl } from './SegmentedControl'
 
 type View = 'chart' | 'table'
@@ -23,7 +23,7 @@ const subtitle = (question: QuestionResultView, results: ElectionResultsView, in
   switch (results.kind) {
     case 'single-choice':
       parts.push(`${question.total.toLocaleString()} ballots counted`)
-      if (question.blankBallots > 0) parts.push(`${question.blankBallots.toLocaleString()} blank / null`)
+      if (question.nullBallots > 0) parts.push(`${question.nullBallots.toLocaleString()} null`)
       break
     case 'approval':
       if (question.ballots) parts.push(`${question.ballots.toLocaleString()} ballots counted`)
@@ -77,13 +77,13 @@ export const QuestionResultsCard = ({
       ? [{ key: 'abstain' as const, label: 'Blank picks', value: question.blankPicks, percent: null }]
       : []),
     // Ballots that added nothing to this question: no bar, no share, like blank picks.
-    ...(question.blankBallots > 0
-      ? [{ key: 'blank' as const, label: BLANK_BALLOTS_LABEL, value: question.blankBallots, percent: null }]
+    ...(question.nullBallots > 0
+      ? [{ key: 'null' as const, label: NULL_BALLOTS_LABEL, value: question.nullBallots, percent: null }]
       : []),
   ]
-  // Shares are of the options only when there are blank ballots to tell apart from them.
+  // Shares are of the options only when there are null ballots to tell apart from them.
   const totalLabel = copy.sharesSumTo100
-    ? question.blankBallots > 0
+    ? question.nullBallots > 0
       ? 'Total for the options'
       : 'Total'
     : 'Ballots counted'
@@ -182,12 +182,12 @@ export const QuestionResultsCard = ({
         </Tooltip>
       )}
 
-      {question.blankBallots > 0 && (
-        <Tooltip content={BLANK_BALLOTS_HELP}>
+      {question.nullBallots > 0 && (
+        <Tooltip content={NULL_BALLOTS_HELP}>
           <Text mt={3} fontSize='xs' color='texts.subtle' cursor='help' w='fit-content' tabIndex={0}>
             {results.acceptedBallots !== undefined
-              ? `${question.blankBallots.toLocaleString()} of the ${results.acceptedBallots.toLocaleString()} ballot${plural(results.acceptedBallots)} the chain accepted added nothing to this question.`
-              : `${question.blankBallots.toLocaleString()} ballot${plural(question.blankBallots)} added nothing to this question.`}
+              ? `${question.nullBallots.toLocaleString()} of the ${results.acceptedBallots.toLocaleString()} ballot${plural(results.acceptedBallots)} the chain accepted added nothing to this question.`
+              : `${question.nullBallots.toLocaleString()} ballot${plural(question.nullBallots)} added nothing to this question.`}
           </Text>
         </Tooltip>
       )}
