@@ -149,6 +149,12 @@ export interface QuestionResultView {
   ballots?: number
   /** Pick-slots voters left empty. Multichoice only; 0 elsewhere. */
   blankPicks: number
+  /**
+   * Ballots the chain accepted that added nothing to this question's row (left blank or
+   * discarded at the count). Single-choice final tallies only; 0 elsewhere. A lower bound
+   * on a weighted census.
+   */
+  blankBallots: number
   /** Index of the sole leader, or -1 when the tally is empty or tied. */
   leader: number
   /** Counted units on values no published choice claims — surfaced, never dropped. */
@@ -182,6 +188,10 @@ export interface ElectionResultsView {
   costExponent?: number
   /** Set when the configuration guarantees every ballot was discarded at tally. */
   unsatisfiable?: string
+  /** `election.voteCount`: envelopes the chain accepted, including ones discarded at the count. */
+  acceptedBallots?: number
+  /** A choice-indexed ballot tallied in `maxValue = 0` sum mode, so the matrix is not per-option. */
+  aggregateMisconfigured: boolean
 }
 
 /* ------------------------------------------------------------------ helpers */
@@ -361,6 +371,8 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
     repeatChoice,
     costExponent,
     unsatisfiable,
+    acceptedBallots: typeof election.voteCount === 'number' ? election.voteCount : undefined,
+    aggregateMisconfigured: false,
   }
 
   const rawView = (kind: ResultsKind, source: 'metadata' | 'inferred', provenance: string): ElectionResultsView => ({
@@ -390,6 +402,32 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
     : claimed !== undefined
       ? `metadata.type.name = ${typeName} contradicts ${shapeFields}, so the configuration was read instead`
       : shapeFields
+
+  // On-chain, `maxValue = 0` adds `value × weight` into column 0: a choice index is summed,
+  // not counted, and a choice valued 0 adds nothing. Budget-like elections legitimately use it.
+  const budgetSignal =
+    claimed === 'budget' ||
+    claimed === 'quadratic' ||
+    (maxTotalCost ?? 0) > 0 ||
+    (costExponent ?? 0) > 1 ||
+    budgetFromWeight ||
+    budgetProperty !== undefined
+  const aggregateMisconfigured =
+    maxValue === 0 &&
+    !budgetSignal &&
+    questionCount > 0 &&
+    maxCount === questionCount &&
+    (claimed === undefined || claimed === 'single-choice')
+  if (aggregateMisconfigured) {
+    return {
+      ...rawView(
+        'single-choice',
+        'inferred',
+        `${shapeFields}; maxValue = 0 sums ballot values instead of counting ballots per option`
+      ),
+      aggregateMisconfigured: true,
+    }
+  }
 
   // A ranked ballot and a filled pick-slot multichoice are indistinguishable, and
   // nothing aggregates ranked results, so an uncorroborated one is not guessed at.
@@ -450,6 +488,12 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
     const rowTotal = kind === 'single-choice' ? (matrix[questionIndex] ?? []).reduce((sum, cell) => sum + cell, 0) : 0
     const questionBallots = kind === 'single-choice' ? rowTotal : ballots
 
+    // Accepted envelopes that never reached a choice column; a weighted census can make the row exceed them.
+    const blankBallots =
+      kind === 'single-choice' && !provisional && (maxValue ?? 0) > 0 && base.acceptedBallots !== undefined
+        ? Math.max(0, base.acceptedBallots - rowTotal)
+        : 0
+
     // Share of ballots is the honest denominator wherever a ballot can name several
     // options: "36 of 64 ballots named Joan" says something; "36 of 98 selections"
     // invites the reader to treat it as 37% support. Budget and quadratic have no
@@ -474,6 +518,7 @@ export const buildElectionResults = (election?: Election): ElectionResultsView |
       blankPicks,
       leader: soleLeader(counts),
       unattributed: Math.max(0, rowTotal - total - blankPicks),
+      blankBallots,
     }
   })
 

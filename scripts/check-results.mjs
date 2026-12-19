@@ -2,7 +2,7 @@
  * Replays real elections from a live gateway through `buildElectionResults` and
  * asserts the invariants that distinguish a correct tally from a plausible one.
  *
- * There is no test runner in this repo, and the failure mode this guards against is
+ * Unit tests cover the pure logic, but the failure mode this guards against is
  * silent: a mis-read results matrix renders as a perfectly ordinary bar chart. So the
  * check is against real chain data, with expectations derived by hand from the raw
  * matrix rather than from the code under test.
@@ -138,6 +138,16 @@ const CASES = [
       v.questions[0]?.choices.length !== 3 && `dropped options: ${v.questions[0]?.choices.length} of 3`,
       v.questions[0]?.choices.map((c) => c.value).join(',') !== '3,0,3' &&
         `values=${v.questions[0]?.choices.map((c) => c.value)} (expected 3,0,3)`,
+    ],
+  },
+  {
+    // maxValue 0 sums `value × weight` into column 0, so the choice index reads as a count
+    // and the matrix is not a per-option tally. Must be flagged, not rendered as a result.
+    name: 'single-choice tallied in aggregate-sum mode (maxValue 0)',
+    id: 'ec696874e8003ab1ef2bdce43376a4ea42c3dd32354a57bdf70c030400000000',
+    expect: (v) => [
+      !v.aggregateMisconfigured && 'expected aggregateMisconfigured to be set',
+      !v.raw && `expected a raw view, got kind=${v.kind}`,
     ],
   },
 ]
