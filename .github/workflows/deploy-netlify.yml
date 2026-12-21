@@ -89,7 +89,7 @@ jobs:
           if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then echo "::error::sha must be a full 40-character commit: $SHA"; exit 1; fi
 
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
 
@@ -98,10 +98,10 @@ jobs:
       # no `version` input the action installs whatever package.json's
       # "packageManager" field pins, keeping CI on the same pnpm as local dev.
       - name: Setup pnpm
-        uses: pnpm/action-setup@v6.0.9
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22.22.3'
           cache: 'pnpm'
@@ -139,7 +139,7 @@ jobs:
 
       - name: Deploy to Netlify
         id: deploy
-        uses: nwtgck/actions-netlify@v4.0
+        uses: nwtgck/actions-netlify@d22a32a27c918fe470bbc562e984f80ec48c2668 # v4.0.0
         with:
           publish-dir: './dist'
           # The branch whose pushes are production deploys *for the selected site*. Following the
