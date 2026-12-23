@@ -47,8 +47,8 @@ concurrency:
 
 permissions:
   contents: read
-  # The job's `environment:` records push and PR deploys, with their URL, and vocdoni-infra
-  # records dispatched ones; a record from the action would land in an environment named after the site.
+  # Lets the deploy step post the preview link as a PR comment. Commit comments stay off (see the
+  # deploy step) so that `contents` can stay read-only on a job that also runs for pull requests.
   pull-requests: write
 
 jobs:
@@ -69,7 +69,6 @@ jobs:
     # Selects which variables the job sees (see the header comment for the mapping and the
     # required configuration). Environment variables are only injected into a job that names
     # its environment, so without this every `vars.*` below resolves to empty.
-    # A dispatch records its own deployment below, with the deployed sha as ref instead of the branch's.
     # A dispatch uses `stage` / `production` for their variables only; vocdoni-infra records it in `stg` / `lts`.
     environment:
       name: >-
