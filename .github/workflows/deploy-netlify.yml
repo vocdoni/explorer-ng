@@ -3,20 +3,20 @@ name: Deploy to Netlify
 # Single deploy target for every environment: the Netlify site and every build-time value come from the
 # GitHub environment selected below, so this file never hardcodes a site.
 #
-#   push to `main`       -> `develop`               -> dev site (a production deploy of *that* site)
-#   PR into `main`       -> `pull request`          -> preview deploy on the preview site
-#   dispatch (sha, env)  -> `stage` or `production` -> that site; vocdoni-infra's apply runs it from the
-#                                                      STG and LTS release manifests
+#   push to `main`       -> `dev`                    -> dev site (a production deploy of *that* site)
+#   PR into `main`       -> `pull request`           -> preview deploy on the preview site
+#   dispatch (sha, env)  -> `stg` or `lts`           -> the site of config environment `stage` or `production`;
+#                                                       vocdoni-infra's apply runs it from the STG and LTS
+#                                                       manifests; the run records a `deploy` in `stg` / `lts`
 #
 # A dispatch builds without the VOCONE_* build env, so stage and production get the same bundle, and
 # writes the environment's values into runtime-config.js, which the app reads first.
 #
-# Each environment must define:
+# Each config environment (`stage`, `production`) must define:
 #   variable  NETLIFY_SITE_ID
 #   variables VOCONE_API_URL, VOCONE_REFRESH_MS (optional; the app falls back to the public
 #             LTS gateway and a 15s poll when unset)
-# Unset ones fall back to the repository-level variables, which point at the dev site, so a new
-# environment has to override NETLIFY_SITE_ID or it deploys over dev.
+# `dev` defines none, so the dev site comes from the repository-level variables.
 # NETLIFY_AUTH_TOKEN is a repository-wide secret. The site id is deliberately a variable, not a
 # secret: a Netlify site's API id is not sensitive, and variables are visible in run logs, which
 # makes a deploy-to-the-wrong-site mistake diagnosable.
@@ -35,9 +35,9 @@ on:
         type: string
         required: true
       env:
-        description: GitHub environment, which selects the Netlify site
+        description: vocdoni-infra environment; selects the config environment and so the Netlify site
         type: choice
-        options: [stage, production]
+        options: [stg, lts]
         required: true
 
 concurrency:
@@ -47,11 +47,10 @@ concurrency:
 
 permissions:
   contents: read
-  # Needed by the deploy step to post the preview link back as a PR comment and
-  # to record the deployment. Commit comments are deliberately left off (see the
-  # deploy step) so that `contents` can stay read-only on a job that also runs
-  # for pull requests.
+  # Lets the deploy step post the preview link as a PR comment. Commit comments stay off (see the
+  # deploy step) so that `contents` can stay read-only on a job that also runs for pull requests.
   pull-requests: write
+  # The `deploy` record of a dispatch, which vocdoni-infra's apply and drift check read.
   deployments: write
 
 jobs:
@@ -72,11 +71,11 @@ jobs:
     # Selects which variables the job sees (see the header comment for the mapping and the
     # required configuration). Environment variables are only injected into a job that names
     # its environment, so without this every `vars.*` below resolves to empty.
-    # A dispatch records its own deployment below, with the deployed sha as ref instead of the branch's.
+    # A dispatch uses `stage` / `production` for their variables only; its deploy is recorded in `stg` / `lts` below.
     environment:
       name: >-
-        ${{ github.event_name == 'workflow_dispatch' && inputs.env
-        || (github.event_name == 'pull_request' && 'pull request' || 'develop') }}
+        ${{ github.event_name == 'workflow_dispatch' && (inputs.env == 'lts' && 'production' || 'stage')
+        || (github.event_name == 'pull_request' && 'pull request' || 'dev') }}
       url: ${{ steps.deploy.outputs.deploy-url }}
       deployment: ${{ github.event_name != 'workflow_dispatch' }}
 
@@ -169,7 +168,8 @@ jobs:
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
         timeout-minutes: 10
 
-      # The record vocdoni-infra's apply and drift check read: its ref is the deployed sha, not a branch.
+      # Recorded by the run itself, right after the deploy, so a hand-made dispatch shows in vocdoni-infra's drift
+      # check too. Task `deploy` and payload `sha` are what vocdoni-infra reads (its releases/README.md).
       - name: Record the deployment
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -178,11 +178,11 @@ jobs:
           ENV_NAME: ${{ inputs.env }}
           URL: ${{ steps.deploy.outputs.deploy-url }}
         run: |
-          id=$(jq -n --arg ref "$SHA" --arg env "$ENV_NAME" '{ref: $ref, environment: $env, auto_merge: false,
-              required_contexts: [], production_environment: ($env == "production"),
-              description: "Netlify deploy of \($ref)"}' \
+          id=$(jq -n --arg ref "$SHA" --arg env "$ENV_NAME" '{ref: $ref, task: "deploy", environment: $env,
+              auto_merge: false, required_contexts: [], production_environment: ($env == "lts"),
+              transient_environment: false, description: "Netlify deploy of \($ref)", payload: {sha: $ref}}' \
             | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
-          gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=success \
-            -f environment="$ENV_NAME" -f environment_url="$URL" \
-            -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+          jq -n --arg env "$ENV_NAME" --arg url "$URL" --arg log "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{state: "success", environment: $env, environment_url: $url, log_url: $log, auto_inactive: false}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --input - >/dev/null
           echo "recorded deployment $id: $ENV_NAME $SHA"
