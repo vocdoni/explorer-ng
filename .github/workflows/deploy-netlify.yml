@@ -7,7 +7,7 @@ name: Deploy to Netlify
 #   PR into `main`       -> `pull request`           -> preview deploy on the preview site
 #   dispatch (sha, env)  -> `stg` or `lts`           -> the site of config environment `stage` or `production`;
 #                                                       vocdoni-infra's apply runs it from the STG and LTS
-#                                                       manifests and records the deployment in `stg` / `lts`
+#                                                       manifests; the run records a `deploy` in `stg` / `lts`
 #
 # A dispatch builds without the VOCONE_* build env, so stage and production get the same bundle, and
 # writes the environment's values into runtime-config.js, which the app reads first.
@@ -50,6 +50,8 @@ permissions:
   # Lets the deploy step post the preview link as a PR comment. Commit comments stay off (see the
   # deploy step) so that `contents` can stay read-only on a job that also runs for pull requests.
   pull-requests: write
+  # The `deploy` record of a dispatch, which vocdoni-infra's apply and drift check read.
+  deployments: write
 
 jobs:
   deploy:
@@ -69,7 +71,7 @@ jobs:
     # Selects which variables the job sees (see the header comment for the mapping and the
     # required configuration). Environment variables are only injected into a job that names
     # its environment, so without this every `vars.*` below resolves to empty.
-    # A dispatch uses `stage` / `production` for their variables only; vocdoni-infra records it in `stg` / `lts`.
+    # A dispatch uses `stage` / `production` for their variables only; its deploy is recorded in `stg` / `lts` below.
     environment:
       name: >-
         ${{ github.event_name == 'workflow_dispatch' && (inputs.env == 'lts' && 'production' || 'stage')
@@ -165,3 +167,22 @@ jobs:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
         timeout-minutes: 10
+
+      # Recorded by the run itself, right after the deploy, so a hand-made dispatch shows in vocdoni-infra's drift
+      # check too. Task `deploy` and payload `sha` are what vocdoni-infra reads (its releases/README.md).
+      - name: Record the deployment
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+          ENV_NAME: ${{ inputs.env }}
+          URL: ${{ steps.deploy.outputs.deploy-url }}
+        run: |
+          id=$(jq -n --arg ref "$SHA" --arg env "$ENV_NAME" '{ref: $ref, task: "deploy", environment: $env,
+              auto_merge: false, required_contexts: [], production_environment: ($env == "lts"),
+              transient_environment: false, description: "Netlify deploy of \($ref)", payload: {sha: $ref}}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          jq -n --arg env "$ENV_NAME" --arg url "$URL" --arg log "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{state: "success", environment: $env, environment_url: $url, log_url: $log, auto_inactive: false}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --input - >/dev/null
+          echo "recorded deployment $id: $ENV_NAME $SHA"
