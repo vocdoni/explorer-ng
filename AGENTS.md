@@ -15,6 +15,10 @@ pnpm test:watch    # vitest, watching
 pnpm preview       # serve the production build on :4173
 pnpm check:results # replay real elections through the results adapter (Node >= 22.18, hits the network)
 
+pnpm cf:prepare    # adapt a built dist/ for its site, in place (--noindex: every site but production)
+pnpm cf:dev        # wrangler dev: serve the prepared dist/ on :8787 as Cloudflare would
+pnpm cf:smoke http://127.0.0.1:8787   # check the SPA fallback, cache rules and headers of a running site
+
 pnpm test src/utils/legacyUrl.test.ts   # one test file
 pnpm test -t 'resolveAnonymity'         # tests whose name matches
 ```
@@ -31,7 +35,7 @@ invisible in the UI. `src/utils/legacyUrl.test.ts` covers the legacy-URL redirec
 in the app links to, so a bad rewrite only shows up when someone follows an old link. `src/utils/anonymity.test.ts`
 covers `resolveAnonymity`: a wrong answer there silently mislabels how an election protects its voters.
 Tests are colocated as `*.test.ts` next to their module. `pnpm lint` (type-check + ESLint at zero warnings) is the
-other automated gate. The Netlify workflow runs `pnpm lint` and `pnpm test` before `pnpm build`
+other automated gate. The Deploy workflow runs `pnpm lint` and `pnpm test` before `pnpm build`
 (`vite build` itself does not type-check), so run both locally before pushing.
 
 `chakra typegen ./src/theme/system.ts` generates the Chakra UI type map into `node_modules`; it is not
@@ -43,8 +47,9 @@ JSX string props), 120-column lines. TypeScript is `strict` with `noUnusedLocals
 so dead imports and unused params fail `pnpm lint`. Components are PascalCase and hooks are `useX`.
 
 Commits follow Conventional Commits (`feat:`, `fix:`, `chore(deps):`, `ci:`, `test:`, `docs:`), one
-concern each. `main` auto-deploys a Netlify preview; `lts` is the production branch. Dependabot PRs
-skip the deploy step, so no secrets are exposed to them.
+concern each. A push to `main` deploys the dev site and a pull request gets a preview, except from a
+fork or from Dependabot. Staging and production are dispatched by vocdoni-infra with a sha (see the header
+of `.github/workflows/deploy.yml`).
 
 ## Architecture
 
@@ -200,16 +205,16 @@ blinded request, as with `OFF_CHAIN_CA*` censuses. Any anonymity wording belongs
 ### Routing and pages
 
 Path router (`createBrowserRouter`) with lazy-loaded pages; every host must answer unknown paths with
-`index.html` (`public/_redirects` covers Netlify, `try_files` in `docker/nginx/default.conf` covers the
-container). The paths are the ones `vocdoni/explorer` published (`/process/:electionId`,
-`/account/:address`, `/block/:height`), and every legacy form that could not be adopted is rewritten
-before the router snapshots `window.location` by `src/utils/legacyUrl.ts` — the single place the
-mapping lives, pinned case-by-case by its vitest suite. Every page is a default export under
-`src/pages/`, mounted inside `AppLayout`. Vote nullifiers never ride in the path: `/verify#<voteId>`
-(or `/verify#<electionId>/<voteId>`) and `/envelope#<voteId>` carry them in the URL fragment, which
-browsers never transmit, and `useHashIds` reads them. So the identifier tying a person to their ballot
-receipt never lands in an access log, proxy trace or `Referer` header. The same link is printed into proof
-PDFs and their QR codes. A legacy `/verify/{nullifier}` link that was already followed has been logged
+`index.html` (`not_found_handling` in `wrangler.jsonc` covers the Worker, `try_files` in
+`docker/nginx/default.conf` covers the container). The paths are the ones
+`vocdoni/explorer` published (`/process/:electionId`, `/account/:address`, `/block/:height`), and every
+legacy form that could not be adopted is rewritten before the router snapshots `window.location` by
+`src/utils/legacyUrl.ts` — the single place the mapping lives, pinned case-by-case by its vitest suite.
+Every page is a default export under `src/pages/`, mounted inside `AppLayout`. Vote nullifiers never ride
+in the path: `/verify#<voteId>` (or `/verify#<electionId>/<voteId>`) and `/envelope#<voteId>` carry them in
+the URL fragment, which browsers never transmit, and `useHashIds` reads them. So the identifier tying a
+person to their ballot receipt never lands in an access log, proxy trace or `Referer` header. The same link
+is printed into proof PDFs and their QR codes. A legacy `/verify/{nullifier}` link that was already followed has been logged
 anyway; the rewrite only protects later visits.
 
 `useUnifiedSearch` resolves any pasted identifier to a route. Shape alone is ambiguous at 64 hex chars
@@ -249,13 +254,30 @@ Extend the rule tables; don't add a second mapping at a call site.
 
 ### Deployment and the CSP
 
-Two deploy targets serve the same `dist/`. Netlify is deployed by `.github/workflows/deploy-netlify.yml`
-through the API. The Docker image uses nginx (`docker/`), and `docker/entrypoint.sh` writes
-`runtime-config.js` at start. On Netlify, response headers come **only** from `public/_headers`,
-because an API deploy reads nothing outside `dist/` and a `netlify.toml` `[[headers]]` block would
-silently not apply. Netlify concatenates same-named headers when rules overlap, which is why
-`Cache-Control` appears only on non-overlapping paths. The nginx config sets its own, smaller header set
-with no CSP, so a header change usually needs making in both places.
+Two deploy targets take the same build. `.github/workflows/deploy.yml` deploys it to Cloudflare Workers
+that only serve static assets (`wrangler.jsonc`, no Worker script), one per site, each on its own domain.
+The README section "Deployment" has the sites, the previews, the setup and the rollback. The Docker image
+uses nginx (`docker/`), and `docker/entrypoint.sh` writes `runtime-config.js` at start.
+
+On Cloudflare, response headers come from `public/_headers`, plus the noindex block that
+`scripts/cloudflare/prepare.sh` appends for every site but production. Same-named headers of overlapping
+rules are joined, which is why `Cache-Control` appears only on non-overlapping paths. The nginx config sets
+its own, smaller header set with no CSP, so a header change is made in both files.
+
+Four rules follow from the Cloudflare deploy:
+
+- Never run `wrangler deploy --env <env>` by hand: it puts the local `dist/` on that environment's live
+  domain and replaces the DNS record in its way. `--dry-run` is safe.
+- `routes` in `wrangler.jsonc` live inside each `env` block and never at the top level, where every
+  environment would inherit them.
+- `scripts/cloudflare/smoke.sh` (`pnpm cf:smoke`) is what a host must answer: the SPA fallback, the cache
+  rules and every header of the `/*` block of the build's `_headers` (`BUILD_DIR`). The workflow runs it
+  against `wrangler dev` on every run and against the domain after a deploy. A change to what a host answers belongs in that
+  script.
+- A pull request runs its own copy of `deploy.yml`, so the Cloudflare token must never be readable there. It
+  lives in the `dev`, `stage` and `production` environments, which accept deployments from `main` alone, and
+  pull requests are published by `.github/workflows/cloudflare-preview.yml`, a `workflow_run` workflow that
+  runs `main`'s copy and only uploads the files the pull request's run built.
 
 The CSP in `_headers` is strict, and each directive is justified inline. It constrains code:
 
@@ -267,7 +289,7 @@ The CSP in `_headers` is strict, and each directive is justified inline. It cons
   hosts). `img-src blob:` exists for chart PNG export.
 
 A new third-party fetch, worker, WASM module or embed will fail in production but work under
-`pnpm dev`, which serves no CSP. Update the policy and its comment together.
+`pnpm dev`, which serves no CSP; `pnpm cf:dev` does serve it. Update the policy and its comment together.
 
 ### Imports
 

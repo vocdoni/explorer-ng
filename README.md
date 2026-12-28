@@ -135,6 +135,97 @@ things to get right:
 - To point a pre-built bundle at a different gateway without rebuilding, replace
   `dist/runtime-config.js` with your own values after the build.
 
+## Deployment
+
+Vocdoni's own sites are Cloudflare Workers that only serve the static build (`wrangler.jsonc`, no
+Worker script). `.github/workflows/deploy.yml` builds and deploys them:
+
+| Event                   | Wrangler `--env` | Worker                 | Domain                              |
+| ----------------------- | ---------------- | ---------------------- | ----------------------------------- |
+| Push to `main`          | `dev`            | `vocdoni-explorer-dev` | `dev.explorer.vote`                 |
+| Dispatch with `env=stg` | `stg`            | `vocdoni-explorer-stg` | `stg.explorer.vote`                 |
+| Dispatch with `env=lts` | `lts`            | `vocdoni-explorer`     | `explorer.vote`                     |
+| Pull request            | `dev`            | `vocdoni-explorer-dev` | a [preview](#pull-request-previews) |
+
+Every run lints, tests and builds the commit, then serves the build with `wrangler dev` and checks it. A
+push or a dispatch then deploys it and runs the same checks against the domain. Any failed step fails
+the run.
+
+Staging and production are dispatched by vocdoni-infra, with the commit its manifest pins. A dispatch
+builds that commit but deploys it with the wrangler, the `wrangler.jsonc` and the scripts of `main`,
+and writes the gateway of its environment into `runtime-config.js`.
+
+Each site answers on its own domain only, and only production is indexable: the others answer
+`X-Robots-Tag: noindex`.
+
+> [!WARNING]
+> Never run `wrangler deploy --env <env>` by hand. It puts your local `dist/` on that environment's
+> live domain and replaces the DNS record in its way. Add `--dry-run` to check the configuration
+> without uploading anything.
+
+### Pull request previews
+
+`.github/workflows/cloudflare-preview.yml` publishes the build of each pull request at
+`https://pr-<n>-vocdoni-explorer-dev.<subdomain>.workers.dev`, which stays the same for the life of
+the pull request. It comments that address on the pull request and reports a `Cloudflare preview`
+check, which links to the preview when it succeeds and to the run when it fails.
+
+A pull request can edit the workflow it runs, so its own run holds no Cloudflare token. The preview
+workflow starts when that run ends and always runs `main`'s copy. It only uploads the files the pull
+request's run built.
+
+- Pull requests from forks and from Dependabot get no preview.
+- A preview is a version of the `dev` Worker, and Cloudflare only keeps the 100 newest versions.
+
+### Try it locally
+
+```bash
+pnpm build
+pnpm cf:prepare                       # add --noindex for any site but production
+pnpm cf:dev                           # serves dist/ on :8787; leave it running
+pnpm cf:smoke http://127.0.0.1:8787   # in another terminal; add --noindex if you prepared with it
+```
+
+`pnpm cf:prepare --noindex` appends the noindex rule to `dist/_headers` and refuses to do it twice, so
+run `pnpm build` again before preparing again. `pnpm cf:smoke <url> [--noindex]` checks any running
+site: the `index.html` fallback, the cache rules and every header of the `/*` block of
+`public/_headers`. Without `--noindex` it expects no `X-Robots-Tag`. With `BUILD_DIR=dist` it reads the
+headers from that build instead and checks that the site serves the build's entry script.
+
+### Set it up
+
+The token can deploy every Worker in the account, so it must only exist where a pull request cannot
+read it. Do these in order:
+
+1. In Settings > Environments, restrict the deployment branches of `dev`, `stage` and `production` to
+   `main`.
+2. Create a Cloudflare API token for this purpose from the "Edit Cloudflare Workers" template,
+   limited to the one account and the `explorer.vote` zone. If the first deploy to a domain is refused
+   because of its existing DNS record, add the zone permission DNS > Edit.
+3. Add it as the secret `CLOUDFLARE_API_TOKEN` to those three environments and nowhere else.
+4. Add the repository variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_WORKERS_SUBDOMAIN` (the
+   account's `workers.dev` subdomain, without `.workers.dev`).
+
+`VOCONE_API_URL` and `VOCONE_REFRESH_MS` are optional variables: on `stage` and `production` for
+those sites, and on the repository for dev and pull requests.
+
+### Roll back
+
+For staging and production, pin the earlier commit in vocdoni-infra's manifest and apply it. That works
+for any commit, and it lasts. For dev, revert the change on `main`.
+
+A Worker can go back to an earlier version faster, without a build: in the Cloudflare dashboard
+(Workers & Pages > the Worker > Deployments > Rollback), or with wrangler, with `CLOUDFLARE_API_TOKEN`
+and `CLOUDFLARE_ACCOUNT_ID` set:
+
+```bash
+pnpm exec wrangler versions list --env lts        # each version's message is the commit it was built from
+pnpm exec wrangler rollback <version-id> --env lts --message "why"
+```
+
+`--env` is `dev`, `stg` or `lts`. Only the 100 newest versions can be rolled back to. vocdoni-infra's
+drift check does not see such a rollback, and the next deploy of that environment overrides it.
+
 ## What it connects to
 
 Any server exposing a Vocdoni gateway's **v2 REST API** — the public `https://api.vocdoni.io/v2`
