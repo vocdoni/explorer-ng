@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // The top-level name only serves `wrangler dev`; each deployed Worker takes its name from `env`.
+  "name": "vocdoni-explorer-local",
+  "compatibility_date": "2026-12-01",
+  // No workers.dev address anywhere: each site answers on its own domain only, and a deploy without `--env`
+  // publishes nothing reachable.
+  "workers_dev": false,
+  "preview_urls": false,
+  // Assets only, no Worker script. `single-page-application` answers an unknown path with the app shell, and
+  // `html_handling: none` keeps /index.html a 200 instead of a redirect to /.
+  "assets": { "directory": "./dist", "html_handling": "none", "not_found_handling": "single-page-application" },
+  // `routes` live in each environment and never at the top level, where every environment would inherit them.
+  // A deploy from CI takes its domain over without asking, replacing the DNS record that is in the way.
+  "env": {
+    // Pull request previews are aliased versions of the dev Worker, the only use of its workers.dev names.
+    "dev": {
+      "name": "vocdoni-explorer-dev",
+      "workers_dev": false,
+      "preview_urls": true,
+      "routes": [{ "pattern": "dev.explorer.vote", "custom_domain": true }]
+    },
+    "stg": {
+      "name": "vocdoni-explorer-stg",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "stg.explorer.vote", "custom_domain": true }]
+    },
+    "lts": {
+      "name": "vocdoni-explorer",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "explorer.vote", "custom_domain": true }]
+    }
+  }
+}

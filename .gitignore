@@ -22,3 +22,6 @@ pnpm-debug.log*
 .vscode/
 .idea/
 .DS_Store
+
+# Cloudflare Wrangler local state
+.wrangler/

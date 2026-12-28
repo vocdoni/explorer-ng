@@ -1,14 +1,6 @@
-# Netlify header rules. This file ships inside dist/, which is the only way
-# headers reach production: the CI workflow uploads dist/ through the Netlify
-# API, and an API deploy reads nothing outside the uploaded directory — a
-# netlify.toml [[headers]] block at the repo root would silently not apply.
-#
-# Netlify does not shadow overlapping rules: two rules matching the same path
-# CONCATENATE same-named headers into one multi-value header. So Cache-Control
-# appears below only on paths that cannot overlap, and /* carries none —
-# everything without an explicit rule keeps Netlify's default
-# `public, max-age=0, must-revalidate` (ETag revalidation), which is what
-# index.html and the SPA-fallback routes want anyway.
+# Header rules for Cloudflare Workers, read from dist/. Overlapping rules join same-named headers into one
+# multi-value header, so Cache-Control appears only on paths that cannot overlap. Paths without a rule keep
+# Cloudflare's default `public, max-age=0, must-revalidate`.
 
 /*
   X-Content-Type-Options: nosniff

@@ -22,6 +22,9 @@
     "build": "chakra typegen ./src/theme/system.ts && vite build",
     "lint": "tsc --noEmit && eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview --port 4173",
+    "cf:prepare": "bash scripts/cloudflare/prepare.sh",
+    "cf:dev": "wrangler dev --port 8787",
+    "cf:smoke": "bash scripts/cloudflare/smoke.sh",
     "check:results": "node scripts/check-results.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -64,6 +67,7 @@
     "typescript": "^5.6.3",
     "vite": "^6.4.5",
     "vite-tsconfig-paths": "^4.3.2",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "wrangler": "4.177.0"
   }
 }
