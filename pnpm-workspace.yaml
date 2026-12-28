@@ -8,6 +8,8 @@
 # so both resolved copies (vite 6 -> 0.25, @chakra-ui/cli -> 0.28) are allowed.
 allowBuilds:
   esbuild: true
+  # wrangler's workerd install script is not needed: its binary comes from an optional platform package.
+  workerd: false
 
 # @typescript-eslint 6.x pins minimatch to exactly 9.0.3, which is vulnerable to
 # ReDoS (GHSA advisory, fixed in 9.0.7). Patch-level override until the
