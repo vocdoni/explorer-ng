@@ -204,9 +204,10 @@ read it. Do these in order:
 4. Add the repository variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_WORKERS_SUBDOMAIN` (the
    account's `workers.dev` subdomain, without `.workers.dev`).
 5. If a domain still has a CNAME record, its first deploy uploads the Worker and then fails with code
-   100117, because Cloudflare refuses a custom domain on a host that has one. Check that no other
-   record points at that host, delete the CNAME and re-run the failed job, which attaches the domain.
-   The site is down in between.
+   100117, because Cloudflare refuses a custom domain on a host that has one. Repoint any other record
+   that targets that host, delete the CNAME and re-run the failed job, which attaches the domain. If the
+   run is over 3 days old its build has expired, so start a new run first. The site is down in between,
+   and resolvers may remember the missing name for up to 30 minutes more.
 
 `VOCONE_API_URL` and `VOCONE_REFRESH_MS` are optional variables: on `stage` and `production` for
 those sites, and on the repository for dev and pull requests.
