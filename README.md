@@ -160,8 +160,7 @@ Each site answers on its own domain only, and only production is indexable: the 
 
 > [!WARNING]
 > Never run `wrangler deploy --env <env>` by hand. It puts your local `dist/` on that environment's
-> live domain and replaces the DNS record in its way. Add `--dry-run` to check the configuration
-> without uploading anything.
+> live domain. Add `--dry-run` to check the configuration without uploading anything.
 
 ### Pull request previews
 
@@ -200,11 +199,15 @@ read it. Do these in order:
 1. In Settings > Environments, restrict the deployment branches of `dev`, `stage` and `production` to
    `main`.
 2. Create a Cloudflare API token for this purpose from the "Edit Cloudflare Workers" template,
-   limited to the one account and the `explorer.vote` zone. If the first deploy to a domain is refused
-   because of its existing DNS record, add the zone permission DNS > Edit.
+   limited to the one account and the `explorer.vote` zone.
 3. Add it as the secret `CLOUDFLARE_API_TOKEN` to those three environments and nowhere else.
 4. Add the repository variables `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_WORKERS_SUBDOMAIN` (the
    account's `workers.dev` subdomain, without `.workers.dev`).
+5. If a domain still has a CNAME record, its first deploy uploads the Worker and then fails with code
+   100117, because Cloudflare refuses a custom domain on a host that has one. Repoint any other record
+   that targets that host, delete the CNAME and re-run the failed job, which attaches the domain. If the
+   run is over 3 days old its build has expired, so start a new run first. The site is down in between,
+   and resolvers may remember the missing name for up to 30 minutes more.
 
 `VOCONE_API_URL` and `VOCONE_REFRESH_MS` are optional variables: on `stage` and `production` for
 those sites, and on the repository for dev and pull requests.

@@ -11,7 +11,7 @@
   // `html_handling: none` keeps /index.html a 200 instead of a redirect to /.
   "assets": { "directory": "./dist", "html_handling": "none", "not_found_handling": "single-page-application" },
   // `routes` live in each environment and never at the top level, where every environment would inherit them.
-  // A deploy from CI takes its domain over without asking, replacing the DNS record that is in the way.
+  // A deploy attaches its domain, but fails while the host still has a CNAME record (README, "Set it up").
   "env": {
     // Pull request previews are aliased versions of the dev Worker, the only use of its workers.dev names.
     "dev": {

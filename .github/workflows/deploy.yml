@@ -200,7 +200,7 @@ jobs:
           BUILD_DIR=dist pnpm cf:smoke http://127.0.0.1:8787 "$NOINDEX_FLAG" ||
             { cat "$log"; echo '::error::smoke cases failed on wrangler dev'; exit 1; }
 
-      # The only step with the token. It also attaches the environment's domain, replacing a DNS record in the way.
+      # The only step with the token. It also attaches the environment's domain, which fails while the host has a CNAME.
       - name: Deploy to Cloudflare
         if: github.event_name != 'pull_request'
         timeout-minutes: 10
