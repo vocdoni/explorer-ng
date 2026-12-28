@@ -13,7 +13,7 @@ name: Deploy
 # `build` runs the code under test and uploads its dist/ for every event. It holds no secret and no environment,
 # so the commit it builds never shares a job with the token. `deploy` takes that dist/, with the wrangler,
 # configuration and scripts of this workflow's own commit, so a dispatch of a commit from before they existed
-# can still be deployed.
+# can still be deployed, as long as that commit ships public/_headers.
 #
 # A dispatch builds without the VOCONE_* build env, so stage and production get the same bundle, and `deploy`
 # writes the environment's values into runtime-config.js, which the app reads first.
@@ -181,9 +181,12 @@ jobs:
           printf 'window.__RUNTIME_CONFIG__ = %s\n' "$cfg" > dist/runtime-config.js
           cat dist/runtime-config.js
 
-      # The headers expected are the ones this build shipped, which an older commit may have had different.
+      # The headers and the version expected are the ones this build shipped, which an older commit may differ in.
       - name: Check the Worker locally
         timeout-minutes: 5
+        env:
+          COMMIT: ${{ inputs.sha || github.sha }}
+          RUN: ${{ github.run_id }}.${{ github.run_attempt }}
         run: |
           set -euo pipefail
           # An empty NOINDEX_FLAG must add no argument, so this word is split on purpose.

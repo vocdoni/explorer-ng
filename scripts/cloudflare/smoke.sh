@@ -2,7 +2,8 @@
 # Checks what the explorer needs from its host: the SPA fallback, the cache rules and the `/*` headers of _headers.
 # Usage: smoke.sh <base-url> [--noindex]   (--noindex: any site but production)
 # --noindex expects `X-Robots-Tag: noindex` everywhere. BUILD_DIR=<dir> reads the expected headers from that
-# build and checks that the site serves its entry script, so a site with an older build fails.
+# build, and checks that the site serves its entry script, /version.json and /runtime-config.js byte for byte
+# as the build has them, so a site serving another commit or other settings fails.
 set -euo pipefail
 
 base=${1:?usage: smoke.sh <base-url> [--noindex]}
@@ -82,11 +83,18 @@ else
   expect_security "$asset"
 fi
 
-# The site must serve this build, not another host's or an older one: its entry script is the build's.
+# The site must serve this build, not another host's or an older one.
 if [ -n "$build_dir" ]; then
   built=$(grep -o '/assets/[^"]*\.js' "$build_dir/index.html" 2>/dev/null | head -1 || true)
   if [ -z "$built" ]; then fail "$build_dir/index.html: no /assets/*.js script"
   elif [ -n "$asset" ] && [ "$asset" != "$built" ]; then fail "/: serves entry $asset, the build in $build_dir has $built"; fi
+  for file in version.json runtime-config.js; do
+    if [ ! -f "$build_dir/$file" ]; then fail "$build_dir/$file: missing from the build"; continue; fi
+    get "/$file"
+    expect_status "/$file" 200
+    cmp -s "$tmp/b" "$build_dir/$file" || fail "/$file: differs from $build_dir/$file"
+    [ "$file" != version.json ] || expect_header /version.json cache-control 'public, max-age=0, must-revalidate'
+  done
 fi
 
 if [ "$fails" -gt 0 ]; then echo "$fails failed against $base"; exit 1; fi

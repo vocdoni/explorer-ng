@@ -75,7 +75,7 @@ monitoring view for validator status.
 
 ## Quickstart
 
-Requires Node.js 22.12+ and [pnpm](https://pnpm.io) (`corepack enable` picks up the version pinned in
+Requires Node.js 22.19+ and [pnpm](https://pnpm.io) (`corepack enable` picks up the version pinned in
 `package.json`).
 
 ```bash
@@ -209,10 +209,14 @@ read it. Do these in order:
 `VOCONE_API_URL` and `VOCONE_REFRESH_MS` are optional variables: on `stage` and `production` for
 those sites, and on the repository for dev and pull requests.
 
+A Worker's custom domain covers only the exact host it names, so `www.explorer.vote` needs its own
+setup: a proxied DNS record for `www`, and a Redirect Rule (Rules > Redirect Rules) that answers with a
+301 to `https://explorer.vote`, keeping the path and the query string.
+
 ### Roll back
 
 For staging and production, pin the earlier commit in vocdoni-infra's manifest and apply it. That works
-for any commit, and it lasts. For dev, revert the change on `main`.
+for any commit that ships `public/_headers`, and it lasts. For dev, revert the change on `main`.
 
 A Worker can go back to an earlier version faster, without a build: in the Cloudflare dashboard
 (Workers & Pages > the Worker > Deployments > Rollback), or with wrangler, with `CLOUDFLARE_API_TOKEN`
