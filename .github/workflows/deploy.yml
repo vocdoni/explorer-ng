@@ -1,0 +1,245 @@
+name: Deploy
+
+# Builds the explorer and serves it from Cloudflare Workers (README, "Deployment"):
+#
+#   push to `main`       -> `dev`  -> Worker vocdoni-explorer-dev  -> https://dev.explorer.vote
+#   dispatch (sha, env)  -> `stg`  -> Worker vocdoni-explorer-stg  -> https://stg.explorer.vote
+#                           `lts`  -> Worker vocdoni-explorer      -> https://explorer.vote
+#   PR into `main`       -> built and checked here; cloudflare-preview.yml publishes that build as a preview
+#
+# vocdoni-infra's apply dispatches this file by name, with `sha` and `env`, from the STG and LTS manifests, and
+# reads the `deploy` record the run writes in `stg` / `lts`. Renaming the file or the inputs breaks it.
+#
+# `build` runs the code under test and uploads its dist/ for every event. It holds no secret and no environment,
+# so the commit it builds never shares a job with the token. `deploy` takes that dist/, with the wrangler,
+# configuration and scripts of this workflow's own commit, so a dispatch of a commit from before they existed
+# can still be deployed.
+#
+# A dispatch builds without the VOCONE_* build env, so stage and production get the same bundle, and `deploy`
+# writes the environment's values into runtime-config.js, which the app reads first.
+#
+# Configuration:
+#   variables VOCONE_API_URL, VOCONE_REFRESH_MS: on `stage` and `production`, and repository-wide for dev and
+#             pull requests (optional; the app falls back to the public LTS gateway and a 15s poll)
+#   variable  CLOUDFLARE_ACCOUNT_ID, repository-wide
+#   secret    CLOUDFLARE_API_TOKEN in `dev`, `stage` and `production` only, each restricted to `main`
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full 40-character commit to deploy
+        type: string
+        required: true
+      env:
+        description: vocdoni-infra environment; selects the config environment and the Worker
+        type: choice
+        options: [stg, lts]
+        required: true
+
+concurrency:
+  # Never cancel a deploy midway; superseded pull request runs are worth cancelling.
+  group: deploy-${{ github.event.pull_request.number || inputs.env || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  SITE_ENV: ${{ inputs.env || 'dev' }}
+  SITE_URL: ${{ inputs.env == 'lts' && 'https://explorer.vote' || format('https://{0}.explorer.vote', inputs.env || 'dev') }}
+  # Only production is indexable.
+  NOINDEX_FLAG: ${{ inputs.env != 'lts' && '--noindex' || '' }}
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  build:
+    # A dispatch builds only from the default branch's workflow, so a branch cannot redefine the deploy.
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check the dispatched sha
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then echo "::error::sha must be a full 40-character commit: $SHA"; exit 1; fi
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || '' }}
+          persist-credentials: false
+
+      # Must precede setup-node: `cache: 'pnpm'` shells out to `pnpm store path`, so pnpm has to be on PATH.
+      # With no `version` input the action installs what package.json's "packageManager" pins.
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.3'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Ahead of the build so a PR that breaks types or the legacy-URL redirect table fails its check.
+      - name: Lint and typecheck
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      - name: Build project
+        run: pnpm build
+        env:
+          # Vite's `envPrefix` (see vite.config.ts) exposes these to the bundle. A dispatch leaves them
+          # empty and `deploy` sets them in runtime-config.js instead.
+          VOCONE_API_URL: ${{ github.event_name != 'workflow_dispatch' && vars.VOCONE_API_URL || '' }}
+          VOCONE_REFRESH_MS: ${{ github.event_name != 'workflow_dispatch' && vars.VOCONE_REFRESH_MS || '' }}
+
+      # cloudflare-preview.yml downloads it by name, and `deploy` takes it from this run.
+      - name: Keep the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 3
+
+  deploy:
+    needs: build
+    if: >-
+      github.event_name != 'workflow_dispatch'
+      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # The `deploy` record of a dispatch, which vocdoni-infra's apply and drift check read.
+      deployments: write
+
+    # Selects which variables and secrets the job sees. A pull request names `pull request`, which holds no
+    # secret: it can edit this file, and `dev`, `stage` and `production` accept deployments from `main` alone.
+    # A dispatch uses `stage` / `production` for their configuration; its deploy is recorded in `stg` / `lts` below.
+    environment:
+      name: >-
+        ${{ github.event_name == 'workflow_dispatch' && (inputs.env == 'lts' && 'production' || 'stage')
+        || (github.event_name == 'pull_request' && 'pull request' || 'dev') }}
+      url: ${{ github.event_name == 'push' && 'https://dev.explorer.vote' || '' }}
+      deployment: ${{ github.event_name == 'push' }}
+
+    steps:
+      # The workflow's own commit: its wrangler, configuration and scripts. The build is the one `build` made.
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.3'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      # Same shape as docker/entrypoint.sh; unset values are left out so the app's own fallbacks apply.
+      - name: Write runtime-config.js
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          VOCONE_API_URL: ${{ vars.VOCONE_API_URL }}
+          VOCONE_REFRESH_MS: ${{ vars.VOCONE_REFRESH_MS }}
+        run: |
+          cfg=$(jq -n '{VOCONE_API_URL: env.VOCONE_API_URL, VOCONE_REFRESH_MS: env.VOCONE_REFRESH_MS}
+            | with_entries(select(.value != null and .value != ""))')
+          printf 'window.__RUNTIME_CONFIG__ = %s\n' "$cfg" > dist/runtime-config.js
+          cat dist/runtime-config.js
+
+      # The headers expected are the ones this build shipped, which an older commit may have had different.
+      - name: Check the Worker locally
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          # An empty NOINDEX_FLAG must add no argument, so this word is split on purpose.
+          # shellcheck disable=SC2086
+          pnpm cf:prepare $NOINDEX_FLAG
+          log="$RUNNER_TEMP/wrangler-dev.log"
+          pnpm exec wrangler dev --port 8787 >"$log" 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          curl -fsS -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://127.0.0.1:8787/ 2>/dev/null ||
+            { cat "$log"; echo '::error::wrangler dev did not answer'; exit 1; }
+          BUILD_DIR=dist pnpm cf:smoke http://127.0.0.1:8787 "$NOINDEX_FLAG" ||
+            { cat "$log"; echo '::error::smoke cases failed on wrangler dev'; exit 1; }
+
+      # The only step with the token. It also attaches the environment's domain, replacing a DNS record in the way.
+      - name: Deploy to Cloudflare
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::error::the secret CLOUDFLARE_API_TOKEN or the variable CLOUDFLARE_ACCOUNT_ID is missing"
+            exit 1
+          fi
+          pnpm exec wrangler deploy --env "$SITE_ENV" --message "$SHA"
+
+      # A new version takes a moment to reach every location, and a domain attached for the first time waits
+      # for its certificate.
+      - name: Check the deployed site
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          for _ in $(seq 30); do
+            sleep 10
+            if BUILD_DIR=dist pnpm cf:smoke "$SITE_URL" "$NOINDEX_FLAG"; then exit 0; fi
+          done
+          echo "::error::smoke cases failed on $SITE_URL"
+          exit 1
+
+      # Written only once the site serves the deploy, so a hand-made dispatch shows in vocdoni-infra's drift
+      # check too. Task `deploy` and payload `sha` are what vocdoni-infra reads (its releases/README.md).
+      - name: Record the deployment
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ inputs.sha }}
+        run: |
+          id=$(jq -n --arg ref "$SHA" --arg env "$SITE_ENV" '{ref: $ref, task: "deploy", environment: $env,
+              auto_merge: false, required_contexts: [], production_environment: ($env == "lts"),
+              transient_environment: false, description: "Cloudflare deploy of \($ref)", payload: {sha: $ref}}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          jq -n --arg env "$SITE_ENV" --arg url "$SITE_URL" --arg log "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{state: "success", environment: $env, environment_url: $url, log_url: $log, auto_inactive: false}' \
+            | gh api -X POST "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" --input - >/dev/null
+          echo "recorded deployment $id: $SITE_ENV $SHA"

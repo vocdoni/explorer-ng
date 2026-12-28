@@ -1,0 +1,197 @@
+name: Cloudflare preview
+
+# Publishes the build of a pull request as a preview of the dev Worker, at
+# https://pr-<n>-vocdoni-explorer-dev.<subdomain>.workers.dev, and comments that address on the pull request.
+# It also reports a `Cloudflare preview` status on the head commit.
+#
+# It runs from the default branch once "Deploy" has finished for the pull request, and only uploads
+# the files that run built. Nothing from the pull request is executed here, so its code never meets the
+# Cloudflare token and the `dev` environment can stay restricted to `main`.
+on:
+  workflow_run:
+    workflows: [Deploy]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  preview:
+    # Forks and Dependabot get no preview.
+    if: >-
+      github.event.workflow_run.event == 'pull_request'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.actor.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # the artifact of the other run
+      pull-requests: write # the comment
+      statuses: write # the pending status
+    outputs:
+      url: ${{ steps.check.outputs.url }}
+    concurrency:
+      group: cloudflare-preview-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: true
+    # For the token only. No deployment record: vocdoni-infra reads the `deploy` records of `dev`.
+    environment:
+      name: dev
+      deployment: false
+    steps:
+      # Opened before anything else and closed by the `report` job, so a failed preview shows in the pull
+      # request's checks. The sha comes from the event, never from the artifact.
+      - name: Report the preview as pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state=pending \
+            -f context='Cloudflare preview' -f description='Deploying the preview' \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
+
+      # The number is not read from the artifact, which the pull request controls: it is the open pull request
+      # of this repository whose head is the commit that run built.
+      - name: Find the pull request
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          number=$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+              -f head="$GITHUB_REPOSITORY_OWNER:$HEAD_BRANCH" |
+            jq -r --arg sha "$HEAD_SHA" --arg repo "$GITHUB_REPOSITORY" \
+              '[.[] | select(.head.sha == $sha and .head.repo.full_name == $repo)][0].number // empty')
+          [ -n "$number" ] || echo "::notice::no open pull request has $HEAD_SHA as its head: it moved on or closed"
+          echo "number=$number" >>"$GITHUB_OUTPUT"
+
+      # The default branch: wrangler, its config and the scripts are never the pull request's.
+      - name: Checkout code
+        if: steps.pr.outputs.number != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        if: steps.pr.outputs.number != ''
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        if: steps.pr.outputs.number != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.3'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        if: steps.pr.outputs.number != ''
+        run: pnpm install --frozen-lockfile
+
+      - name: Download the build
+        if: steps.pr.outputs.number != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      # Three steps so that only the upload holds the token. Preparing and checking run with no secret.
+      - name: Prepare the preview
+        if: steps.pr.outputs.number != ''
+        run: |
+          set -euo pipefail
+          # Appended last by the default branch's script, so the pull request cannot leave its preview indexable.
+          pnpm cf:prepare --noindex || { echo '::error::Preview: prepare.sh failed'; exit 1; }
+
+      # The only step with the token. `versions upload` adds a version and an alias; the live Worker is untouched.
+      - name: Upload the preview
+        if: steps.pr.outputs.number != ''
+        timeout-minutes: 10
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          PR: ${{ steps.pr.outputs.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$SUBDOMAIN" ]; then
+            echo "::error::the token, the account id or the workers.dev subdomain is missing"
+            exit 1
+          fi
+          pnpm exec wrangler versions upload --env dev --preview-alias "pr-$PR" --message "PR $PR at $HEAD_SHA" ||
+            { echo "::error::Preview: wrangler versions upload of pr-$PR failed"; exit 1; }
+
+      # The headers expected are the pull request's own, which may differ from the default branch's.
+      - name: Check the preview
+        id: check
+        if: steps.pr.outputs.number != ''
+        timeout-minutes: 5
+        env:
+          SUBDOMAIN: ${{ vars.CLOUDFLARE_WORKERS_SUBDOMAIN }}
+          PR: ${{ steps.pr.outputs.number }}
+        run: |
+          set -euo pipefail
+          url="https://pr-$PR-vocdoni-explorer-dev.$SUBDOMAIN.workers.dev"
+          for _ in $(seq 12); do
+            sleep 10
+            if BUILD_DIR=dist pnpm cf:smoke "$url" --noindex; then
+              echo "url=$url" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::error::Preview: smoke cases failed on $url"
+          exit 1
+
+      # One comment per pull request, rewritten on every run. Only a checked preview is announced.
+      - name: Comment the preview address
+        if: steps.check.outcome == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ steps.pr.outputs.number }}
+          URL: ${{ steps.check.outputs.url }}
+        run: |
+          set -euo pipefail
+          marker='<!-- cloudflare preview comment -->'
+          body=$(printf '%s\nCloudflare preview available at %s' "$marker" "$URL")
+          id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" \
+            --jq ".[] | select(.body | contains(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$body" >/dev/null
+          fi
+
+  # A job of its own, so the status is closed however `preview` ends: failed, timed out, or cancelled by a
+  # newer push. It checks out nothing and holds no Cloudflare token.
+  report:
+    needs: preview
+    if: always() && needs.preview.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Report the result on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          RESULT: ${{ needs.preview.result }}
+          URL: ${{ needs.preview.outputs.url }}
+        run: |
+          set -euo pipefail
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          case $RESULT in
+            success)
+              if [ -n "$URL" ]; then state=success target=$URL description='Preview deployed'
+              else state=error target=$run description='No open pull request has this commit as its head'; fi
+              ;;
+            cancelled) state=error target=$run description='Cancelled by a newer push, or timed out' ;;
+            *) state=failure target=$run description='The preview failed' ;;
+          esac
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f state="$state" \
+            -f context='Cloudflare preview' -f description="$description" -f target_url="$target" >/dev/null
