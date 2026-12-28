@@ -267,7 +267,7 @@ its own, smaller header set with no CSP, so a header change is made in both file
 Four rules follow from the Cloudflare deploy:
 
 - Never run `wrangler deploy --env <env>` by hand: it puts the local `dist/` on that environment's live
-  domain and replaces the DNS record in its way. `--dry-run` is safe.
+  domain. `--dry-run` is safe.
 - `routes` in `wrangler.jsonc` live inside each `env` block and never at the top level, where every
   environment would inherit them.
 - `scripts/cloudflare/smoke.sh` (`pnpm cf:smoke`) is what a host must answer: the SPA fallback, the cache
