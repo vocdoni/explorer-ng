@@ -262,7 +262,9 @@ uses nginx (`docker/`), and `docker/entrypoint.sh` writes `runtime-config.js` at
 On Cloudflare, response headers come from `public/_headers`, plus the noindex block that
 `scripts/cloudflare/prepare.sh` appends for every site but production. Same-named headers of overlapping
 rules are joined, which is why `Cache-Control` appears only on non-overlapping paths. The nginx config sets
-its own, smaller header set with no CSP, so a header change is made in both files.
+its own, smaller header set with no CSP, so a header change is made in both files. It always sends
+`X-Robots-Tag: noindex`, since production never runs from the image. `prepare.sh` also writes `robots.txt`,
+for production only.
 
 Four rules follow from the Cloudflare deploy:
 

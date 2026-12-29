@@ -120,6 +120,9 @@ docker run -d -p 8080:80 \
   vocdoni/explorer-ng
 ```
 
+The image answers `X-Robots-Tag: noindex`, so search engines skip it. To have your site indexed, remove
+those lines from `docker/nginx/default.conf` and build your own image.
+
 ### Static hosting
 
 ```bash
@@ -155,8 +158,9 @@ Staging and production are dispatched by vocdoni-infra, with the commit its mani
 builds that commit but deploys it with the wrangler, the `wrangler.jsonc` and the scripts of `main`,
 and writes the gateway of its environment into `runtime-config.js`.
 
-Each site answers on its own domain only, and only production is indexable: the others answer
-`X-Robots-Tag: noindex`.
+Each site answers on its own domain only, and only production is indexable. It serves a `robots.txt` that
+allows crawling. The others answer `X-Robots-Tag: noindex` and have no `robots.txt`, because one that
+blocked crawlers would keep them from seeing the noindex.
 
 > [!WARNING]
 > Never run `wrangler deploy --env <env>` by hand. It puts your local `dist/` on that environment's
@@ -186,10 +190,12 @@ pnpm cf:smoke http://127.0.0.1:8787   # in another terminal; add --noindex if yo
 ```
 
 `pnpm cf:prepare --noindex` appends the noindex rule to `dist/_headers` and refuses to do it twice, so
-run `pnpm build` again before preparing again. `pnpm cf:smoke <url> [--noindex]` checks any running
-site: the `index.html` fallback, the cache rules and every header of the `/*` block of
-`public/_headers`. Without `--noindex` it expects no `X-Robots-Tag`. With `BUILD_DIR=dist` it reads the
-headers from that build instead and checks that the site serves the build's entry script.
+run `pnpm build` again before preparing again. Without `--noindex` it writes `dist/robots.txt`.
+
+`pnpm cf:smoke <url> [--noindex]` checks any running site: the `index.html` fallback, the cache rules and
+every header of the `/*` block of `public/_headers`. Without `--noindex` it expects a `robots.txt` and no
+`X-Robots-Tag`. With `BUILD_DIR=dist` it reads the headers from that build instead and checks that the
+site serves the build's entry script.
 
 ### Set it up
 
