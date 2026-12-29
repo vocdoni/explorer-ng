@@ -151,9 +151,10 @@ Every run lints, tests and builds the commit, then serves the build with `wrangl
 push or a dispatch then deploys it and runs the same checks against the domain. Any failed step fails
 the run.
 
-Staging and production are dispatched by vocdoni-infra, with the commit its manifest pins. A dispatch
-builds that commit but deploys it with the wrangler, the `wrangler.jsonc` and the scripts of `main`,
-and writes the gateway of its environment into `runtime-config.js`.
+Staging and production are dispatched by vocdoni-infra, with the commit its manifest pins. The workflow
+refuses a dispatch or a re-run by anyone else. A dispatch builds that commit but deploys it with the
+wrangler, the `wrangler.jsonc` and the scripts of `main`, and writes the gateway of its environment
+into `runtime-config.js`.
 
 Each site answers on its own domain only, and only production is indexable: the others answer
 `X-Robots-Tag: noindex`.
@@ -205,9 +206,9 @@ read it. Do these in order:
    account's `workers.dev` subdomain, without `.workers.dev`).
 5. If a domain still has a CNAME record, its first deploy uploads the Worker and then fails with code
    100117, because Cloudflare refuses a custom domain on a host that has one. Repoint any other record
-   that targets that host, delete the CNAME and re-run the failed job, which attaches the domain. If the
-   run is over 3 days old its build has expired, so start a new run first. The site is down in between,
-   and resolvers may remember the missing name for up to 30 minutes more.
+   that targets that host, delete the CNAME and re-run the failed job, which attaches the domain. For
+   staging and production, run vocdoni-infra's apply again instead. If a dev run is over 3 days old its
+   build has expired, so start a new run first. The site is down in between, and resolvers may remember the missing name for up to 30 minutes more.
 
 `VOCONE_API_URL` and `VOCONE_REFRESH_MS` are optional variables: on `stage` and `production` for
 those sites, and on the repository for dev and pull requests.

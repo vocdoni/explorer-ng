@@ -70,6 +70,13 @@ jobs:
       contents: read
 
     steps:
+      # Whoever can push a branch can dispatch it, so only vocdoni-infra, whose PRs are reviewed, may deploy one.
+      - name: Check who dispatched it
+        if: github.event_name == 'workflow_dispatch' && github.triggering_actor != 'vocdoni-infra-bot[bot]'
+        run: |
+          echo "::error::only vocdoni-infra deploys stg and lts: change its manifest, or run its apply again"
+          exit 1
+
       - name: Check the dispatched sha
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -123,9 +130,11 @@ jobs:
 
   deploy:
     needs: build
+    # Repeats the check of `build`, which a re-run of this job alone skips.
     if: >-
       github.event_name != 'workflow_dispatch'
-      || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      || (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      && github.triggering_actor == 'vocdoni-infra-bot[bot]')
 
     runs-on: ubuntu-latest
     timeout-minutes: 30
