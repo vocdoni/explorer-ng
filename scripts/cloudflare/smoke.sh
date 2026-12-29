@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Checks what the explorer needs from its host: the SPA fallback, the cache rules and the `/*` headers of _headers.
 # Usage: smoke.sh <base-url> [--noindex]   (--noindex: any site but production)
-# --noindex expects `X-Robots-Tag: noindex` everywhere. BUILD_DIR=<dir> reads the expected headers from that
-# build, and checks that the site serves its entry script, /version.json and /runtime-config.js byte for byte
-# as the build has them, so a site serving another commit or other settings fails.
+# --noindex expects `X-Robots-Tag: noindex` everywhere and no robots.txt. BUILD_DIR=<dir> reads the expected
+# headers from that build, and checks that the site serves its entry script, /version.json, /runtime-config.js
+# and production's /robots.txt byte for byte as the build has them, so a site serving another commit fails.
 set -euo pipefail
 
 base=${1:?usage: smoke.sh <base-url> [--noindex]}
@@ -74,6 +74,16 @@ expect_status /runtime-config.js 200; expect_header /runtime-config.js cache-con
 grep -q '__RUNTIME_CONFIG__' "$tmp/b" || fail "/runtime-config.js: not the runtime config"
 case $(header content-type) in *javascript*) ;; *) fail "/runtime-config.js: content-type is '$(header content-type)'" ;; esac
 
+# Without the file, the SPA fallback answers /robots.txt with the shell, which crawlers read as "no rules".
+get /robots.txt
+expect_status /robots.txt 200; expect_robots /robots.txt
+if [ "$noindex" = true ]; then
+  expect_shell /robots.txt
+else
+  expect_type /robots.txt text/plain
+  grep -qx 'Allow: /' "$tmp/b" || fail "/robots.txt: does not allow crawling"
+fi
+
 if [ -z "$asset" ]; then
   fail "/: no /assets/*.js script in the shell"
 else
@@ -88,7 +98,9 @@ if [ -n "$build_dir" ]; then
   built=$(grep -o '/assets/[^"]*\.js' "$build_dir/index.html" 2>/dev/null | head -1 || true)
   if [ -z "$built" ]; then fail "$build_dir/index.html: no /assets/*.js script"
   elif [ -n "$asset" ] && [ "$asset" != "$built" ]; then fail "/: serves entry $asset, the build in $build_dir has $built"; fi
-  for file in version.json runtime-config.js; do
+  files=(version.json runtime-config.js)
+  [ "$noindex" = true ] || files+=(robots.txt)
+  for file in "${files[@]}"; do
     if [ ! -f "$build_dir/$file" ]; then fail "$build_dir/$file: missing from the build"; continue; fi
     get "/$file"
     expect_status "/$file" 200

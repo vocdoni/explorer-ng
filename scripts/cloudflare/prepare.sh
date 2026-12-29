@@ -24,6 +24,12 @@ rm -f "$dir/_redirects"
 
 printf '{"commit": "%s", "run": "%s"}\n' "${COMMIT:-local}" "${RUN:-local}" >"$dir/version.json"
 
-# Only production is indexable.
-if [ "$noindex" = true ]; then printf '\n%s\n/*\n  X-Robots-Tag: noindex\n' "$marker" >>"$dir/_headers"; fi
+# Only production is indexable, and only it gets a robots.txt. The other sites must not disallow crawling there:
+# a crawler that cannot fetch a page never sees its noindex.
+if [ "$noindex" = true ]; then
+  rm -f "$dir/robots.txt"
+  printf '\n%s\n/*\n  X-Robots-Tag: noindex\n' "$marker" >>"$dir/_headers"
+else
+  printf 'User-agent: *\nAllow: /\n' >"$dir/robots.txt"
+fi
 echo "prepare: $dir ready (noindex: $noindex)"
