@@ -257,14 +257,15 @@ Extend the rule tables; don't add a second mapping at a call site.
 Two deploy targets take the same build. `.github/workflows/deploy.yml` deploys it to Cloudflare Workers
 that only serve static assets (`wrangler.jsonc`, no Worker script), one per site, each on its own domain.
 The README section "Deployment" has the sites, the previews, the setup and the rollback. The Docker image
-uses nginx (`docker/`), and `docker/entrypoint.sh` writes `runtime-config.js` at start.
+uses nginx (`docker/`), and `docker/entrypoint.sh` writes `runtime-config.js` at start. Both targets also write
+`version.json` (release version, commit and CI run), which vocdoni-infra's apply and drift check read.
 
-On Cloudflare, response headers come from `public/_headers`, plus the noindex block that
-`scripts/cloudflare/prepare.sh` appends for every site but production. Same-named headers of overlapping
-rules are joined, which is why `Cache-Control` appears only on non-overlapping paths. The nginx config sets
-its own, smaller header set with no CSP, so a header change is made in both files. It always sends
-`X-Robots-Tag: noindex`, since production never runs from the image. `prepare.sh` also writes `robots.txt`,
-for production only.
+On Cloudflare, response headers come from `public/_headers`, plus the rules that
+`scripts/cloudflare/prepare.sh` appends: `no-store` for `version.json`, and noindex for every site but
+production. Same-named headers of overlapping rules are joined, which is why `Cache-Control` appears only on
+non-overlapping paths. The nginx config sets its own, smaller header set with no CSP, so a header change is
+made in both files. It always sends `X-Robots-Tag: noindex`, since production never runs from the image.
+`prepare.sh` also writes `robots.txt`, for production only.
 
 Four rules follow from the Cloudflare deploy:
 

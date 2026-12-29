@@ -157,7 +157,8 @@ the run.
 Staging and production are dispatched by vocdoni-infra, with the commit its manifest pins. The workflow
 refuses a dispatch or a re-run by anyone else. A dispatch builds that commit but deploys it with the
 wrangler, the `wrangler.jsonc` and the scripts of `main`, and writes the gateway of its environment
-into `runtime-config.js`.
+into `runtime-config.js`. An optional `version` input (`vX.Y.Z`) is what `/version.json` reports next to the
+commit and the run; without it, `dev`.
 
 Each site answers on its own domain only, and only production is indexable. It serves a `robots.txt` that
 allows crawling. The others answer `X-Robots-Tag: noindex` and have no `robots.txt`, because one that

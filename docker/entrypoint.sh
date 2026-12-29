@@ -1,6 +1,6 @@
 #!/bin/sh
 # Rewrites the runtime configuration bundle that index.html loads before the
-# application code. Running this on every container start is what lets one
+# application code, and version.json. Running this on every container start is what lets one
 # pre-built image be pointed at a different gateway without a rebuild.
 set -eu
 
@@ -14,5 +14,9 @@ window.__RUNTIME_CONFIG__ = {
   VOCONE_REFRESH_MS: '${REFRESH_MS}',
 }
 EOF
+
+# The release comes from the deploy; the commit and its CI run are built into the image.
+printf '{"version": "%s", "commit": "%s", "build": "%s"}\n' \
+  "${RELEASE_VERSION:-dev}" "${BUILD_COMMIT:-}" "${BUILD_URL:-}" > "${ROOT}/version.json"
 
 echo "runtime-config.js written: api=${API_URL} refresh=${REFRESH_MS}ms"

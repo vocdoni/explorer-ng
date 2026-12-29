@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Adapts a built dist/ for its site, in place. Usage: prepare.sh [--noindex] [dir]   (dir defaults to dist)
 #   --noindex   every site but production: dev, staging and the pull request previews
-# COMMIT and RUN, when set, go into version.json, which smoke.sh compares with the served site.
+# VERSION (vX.Y.Z, default dev), COMMIT and BUILD (the CI run's url), when set, go into version.json, which smoke.sh
+# compares with the served site.
 set -euo pipefail
 
 dir=dist
@@ -22,13 +23,17 @@ if grep -qF "$marker" "$dir/_headers"; then echo "prepare: $dir is already prepa
 # loop. `not_found_handling` in wrangler.jsonc is the fallback.
 rm -f "$dir/_redirects"
 
-printf '{"commit": "%s", "run": "%s"}\n' "${COMMIT:-local}" "${RUN:-local}" >"$dir/version.json"
+[[ ${VERSION:-dev} =~ ^(dev|v[0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "prepare: VERSION must be vX.Y.Z: $VERSION" >&2; exit 1; }
+printf '{"version": "%s", "commit": "%s", "build": "%s"}\n' "${VERSION:-dev}" "${COMMIT:-local}" "${BUILD:-}" >"$dir/version.json"
+
+# Here and not in public/_headers, so that a deploy of an older commit has the rule too.
+printf '\n%s\n/version.json\n  Cache-Control: no-store\n' "$marker" >>"$dir/_headers"
 
 # Only production is indexable, and only it gets a robots.txt. The other sites must not disallow crawling there:
 # a crawler that cannot fetch a page never sees its noindex.
 if [ "$noindex" = true ]; then
   rm -f "$dir/robots.txt"
-  printf '\n%s\n/*\n  X-Robots-Tag: noindex\n' "$marker" >>"$dir/_headers"
+  printf '\n/*\n  X-Robots-Tag: noindex\n' >>"$dir/_headers"
 else
   printf 'User-agent: *\nAllow: /\n' >"$dir/robots.txt"
 fi
