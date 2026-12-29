@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Checks what the explorer needs from its host: the SPA fallback, the cache rules and the `/*` headers of _headers.
 # Usage: smoke.sh <base-url> [--noindex]   (--noindex: any site but production)
-# --noindex expects `X-Robots-Tag: noindex` everywhere and no robots.txt. BUILD_DIR=<dir> reads the expected headers from that
-# build, and checks that the site serves its entry script, /version.json and /runtime-config.js byte for byte
-# as the build has them, so a site serving another commit or other settings fails.
+# --noindex expects `X-Robots-Tag: noindex` everywhere and no robots.txt. BUILD_DIR=<dir> reads the expected
+# headers from that build, and checks that the site serves its entry script, /version.json, /runtime-config.js
+# and production's /robots.txt byte for byte as the build has them, so a site serving another commit fails.
 set -euo pipefail
 
 base=${1:?usage: smoke.sh <base-url> [--noindex]}
@@ -98,7 +98,9 @@ if [ -n "$build_dir" ]; then
   built=$(grep -o '/assets/[^"]*\.js' "$build_dir/index.html" 2>/dev/null | head -1 || true)
   if [ -z "$built" ]; then fail "$build_dir/index.html: no /assets/*.js script"
   elif [ -n "$asset" ] && [ "$asset" != "$built" ]; then fail "/: serves entry $asset, the build in $build_dir has $built"; fi
-  for file in version.json runtime-config.js; do
+  files=(version.json runtime-config.js)
+  [ "$noindex" = true ] || files+=(robots.txt)
+  for file in "${files[@]}"; do
     if [ ! -f "$build_dir/$file" ]; then fail "$build_dir/$file: missing from the build"; continue; fi
     get "/$file"
     expect_status "/$file" 200
