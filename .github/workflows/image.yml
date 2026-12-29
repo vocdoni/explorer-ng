@@ -79,6 +79,9 @@ jobs:
           context: .
           file: ./Dockerfile
           platforms: linux/amd64
+          build-args: |
+            COMMIT_SHA=${{ steps.vars.outputs.sha }}
+            BUILD_URL=${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           push: true
           tags: ${{ steps.vars.outputs.tags }}
           labels: |
