@@ -7,8 +7,9 @@ name: Deploy
 #                           `lts`  -> Worker vocdoni-explorer      -> https://explorer.vote
 #   PR into `main`       -> built and checked here; cloudflare-preview.yml publishes that build as a preview
 #
-# vocdoni-infra's apply dispatches this file by name, with `sha` and `env`, from the STG and LTS manifests, and
-# reads the `deploy` record the run writes in `stg` / `lts`. Renaming the file or the inputs breaks it.
+# vocdoni-infra's apply dispatches this file by name, with `sha`, `env` and an optional `version`, from the STG and
+# LTS manifests, and reads the `deploy` record the run writes in `stg` / `lts`. Renaming the file or the inputs
+# breaks it.
 #
 # `build` runs the code under test and uploads its dist/ for every event. It holds no secret and no environment,
 # so the commit it builds never shares a job with the token. `deploy` takes that dist/, with the wrangler,
@@ -42,6 +43,10 @@ on:
         type: choice
         options: [stg, lts]
         required: true
+      version:
+        description: Release version /version.json reports (vX.Y.Z); empty reports dev
+        type: string
+        required: false
 
 concurrency:
   # Never cancel a deploy midway; superseded pull request runs are worth cancelling.
@@ -81,8 +86,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           SHA: ${{ inputs.sha }}
+          VERSION: ${{ inputs.version }}
         run: |
           if ! [[ $SHA =~ ^[0-9a-f]{40}$ ]]; then echo "::error::sha must be a full 40-character commit: $SHA"; exit 1; fi
+          if [[ -n $VERSION && ! $VERSION =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::version must be vX.Y.Z: $VERSION"; exit 1; fi
 
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,6 +117,11 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # A dispatched commit may be older than this file.
+      - name: Test the container entrypoint
+        if: github.event_name != 'workflow_dispatch'
+        run: sh docker/entrypoint_test.sh
 
       - name: Build project
         run: pnpm build
@@ -195,7 +207,8 @@ jobs:
         timeout-minutes: 5
         env:
           COMMIT: ${{ inputs.sha || github.sha }}
-          RUN: ${{ github.run_id }}.${{ github.run_attempt }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           # An empty NOINDEX_FLAG must add no argument, so this word is split on purpose.

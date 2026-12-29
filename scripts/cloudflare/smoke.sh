@@ -105,7 +105,7 @@ if [ -n "$build_dir" ]; then
     get "/$file"
     expect_status "/$file" 200
     cmp -s "$tmp/b" "$build_dir/$file" || fail "/$file: differs from $build_dir/$file"
-    [ "$file" != version.json ] || expect_header /version.json cache-control 'public, max-age=0, must-revalidate'
+    [ "$file" != version.json ] || expect_header /version.json cache-control no-store
   done
 fi
 

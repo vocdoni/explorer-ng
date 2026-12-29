@@ -103,7 +103,7 @@ jobs:
         if: steps.pr.outputs.number != ''
         env:
           COMMIT: ${{ github.event.workflow_run.head_sha }}
-          RUN: ${{ github.run_id }}.${{ github.run_attempt }}
+          BUILD: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           # Appended last by the default branch's script, so the pull request cannot leave its preview indexable.

@@ -42,6 +42,11 @@ COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY docker/entrypoint.sh /docker-entrypoint.d/99-runtime-config.sh
 RUN chmod +x /docker-entrypoint.d/99-runtime-config.sh
 
+# What docker/entrypoint.sh writes to version.json.
+ARG COMMIT_SHA=
+ARG BUILD_URL=
+ENV BUILD_COMMIT=$COMMIT_SHA BUILD_URL=$BUILD_URL
+
 EXPOSE 80
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
