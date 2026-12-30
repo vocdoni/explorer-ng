@@ -92,6 +92,7 @@ Open <http://localhost:3000>. With no configuration it talks to the public gatew
 | ------------------- | ---------------------------- | --------------------------------------------------------------------------- |
 | `VOCONE_API_URL`    | `https://api.vocdoni.io/v2`  | Base URL of the gateway's v2 API. A bare host is normalised, so `https://api.vocdoni.io` becomes `…/v2`. |
 | `VOCONE_REFRESH_MS` | `15000`                      | Poll interval for live data, in milliseconds. Values below `15000` are ignored. |
+| `RELEASE_VERSION`   | `dev`                        | Version `/version.json` reports, `vX.Y.Z`. Set by the deploy.                 |
 | `EXPLORER_PORT`     | `8080`                       | Host port published by Docker Compose.                                       |
 
 Copy `.env.example` to `.env` to set these locally. Both names also work with a `VITE_` prefix. You

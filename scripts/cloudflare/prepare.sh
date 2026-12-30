@@ -23,7 +23,7 @@ if grep -qF "$marker" "$dir/_headers"; then echo "prepare: $dir is already prepa
 # loop. `not_found_handling` in wrangler.jsonc is the fallback.
 rm -f "$dir/_redirects"
 
-[[ ${VERSION:-dev} =~ ^(dev|v[0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "prepare: VERSION must be vX.Y.Z: $VERSION" >&2; exit 1; }
+[[ ${VERSION:-dev} =~ ^(dev|v(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){2})$ ]] || { echo "prepare: VERSION must be vX.Y.Z: $VERSION" >&2; exit 1; }
 printf '{"version": "%s", "commit": "%s", "build": "%s"}\n' "${VERSION:-dev}" "${COMMIT:-local}" "${BUILD:-}" >"$dir/version.json"
 
 # Here and not in public/_headers, so that a deploy of an older commit has the rule too.

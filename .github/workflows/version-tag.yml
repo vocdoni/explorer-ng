@@ -1,8 +1,8 @@
 name: Version tag
 
 # Adds :vX.Y.Z to the image the tagged commit already has; it builds and tests nothing (vocdoni/vocdoni-infra
-# releases/README.md, Versions). A tag push runs the tagged commit's workflows: for a commit older than this
-# file, dispatch it from the default branch.
+# releases/README.md, Versions). A tag push runs the tagged commit's workflows. A commit older than this file may
+# rebuild its image then: once that run ends, dispatch this one from the default branch.
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
@@ -58,7 +58,7 @@ jobs:
           want=$(digest "$IMAGE:$sha")
           # decidim-vocdoni names its images sha-<12>.
           if [ -z "$want" ]; then want=$(digest "$IMAGE:sha-${sha:0:12}"); fi
-          [ -n "$want" ] || { echo "::error::$IMAGE has no image of $sha; build it first, then run this again"; exit 1; }
+          [ -n "$want" ] || { echo "::error::$IMAGE has no image of $sha: re-run its image workflow, or push the commit to a hotfix/** branch, then run this again"; exit 1; }
           rev=$(revision "$IMAGE@$want") || { echo "::error::cannot read the revision label of $IMAGE@$want; see above"; exit 1; }
           [ "$rev" = "$sha" ] || { echo "::error::$IMAGE@$want has revision ${rev:-missing}, not $sha"; exit 1; }
           have=$(digest "$IMAGE:$TAG")
@@ -66,6 +66,7 @@ jobs:
           if [ -n "$have" ]; then
             rev=$(revision "$IMAGE:$TAG") || { echo "::error::cannot read the revision label of $IMAGE:$TAG; see above"; exit 1; }
             [ "$rev" = "$sha" ] || { echo "::error::$IMAGE:$TAG already names the image of ${rev:-an unknown commit}"; exit 1; }
+            echo "::warning::$IMAGE:$TAG moves from $have to $want, another build of $sha"
           fi
           # Without --prefer-index=false a single manifest is wrapped in an index, which has another digest.
           docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$TAG" "$IMAGE@$want"
